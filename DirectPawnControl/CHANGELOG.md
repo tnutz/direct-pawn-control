@@ -2,6 +2,8 @@
 
 One line per change, newest first.
 
+- v0.9.165 (2026-11-18): developer only: robot "antics" for co-op shots
+- v0.9.164 (2026-11-18): developer only: the robot player can fight
 - v0.9.163 (2026-11-18): free arrows also while the pawns fight on their own
 - v0.9.162 (2026-11-18): every command of the pawn is ended at take-over; the no-bag arrow cheat is removed from the menu
 - v0.9.161 (2026-11-17): red screen after going back to the Arisen fixed
