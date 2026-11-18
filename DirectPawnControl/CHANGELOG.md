@@ -1,0 +1,196 @@
+# Direct Pawn Control: change log
+
+One line per change, newest first.
+
+- v0.9.163 (2026-11-18): free arrows also while the pawns fight on their own
+- v0.9.162 (2026-11-18): every command of the pawn is ended at take-over; the no-bag arrow cheat is removed from the menu
+- v0.9.161 (2026-11-17): red screen after going back to the Arisen fixed
+- v0.9.160 (2026-11-17): bright red screen from 0.9.158 fixed; the skill list shows the played pawn's arrow counts
+- v0.9.159 (2026-11-17): free arrows is off by default after a crash
+- v0.9.158 (2026-11-17): red flash, second fix: the widget's own trigger
+- v0.9.157 (2026-11-17): free arrows, the no-arrow action is replaced where it is chosen
+- v0.9.156 (2026-11-17): free arrows, third try at "not needed": the player's arrow counters are held at 1
+- v0.9.155 (2026-11-17): free arrows, second try at "not needed"
+- v0.9.154 (2026-11-17): cheat, off by default: special arrows are free while a pawn is played
+- v0.9.153 (2026-11-17): in co-op player 2 changes pawn with the take-control combination
+- v0.9.152 (2026-11-17): co-op tells Camera Distance which pawn player 2 plays, also after a switch and also in a released copy
+- v0.9.151 (2026-11-17): any key can carry Ctrl; an ordered pawn skill is kept; orders work with no enemy about
+- v0.9.150 (2026-11-17): co-op and skill-order keys can be changed; the take-control combination follows a fresh pick and walks the whole party
+- v0.9.149 (2026-11-17): controls hint on screen; keys and controller combinations can be changed
+- v0.9.148 (2026-11-17): the quick-item cross names the played pawn's items; L1 + left stick click goes to the next pawn
+- v0.9.147 (2026-11-17): test enemies are removed when scripts are reset
+- v0.9.146 (2026-11-17): Warfarer swap retries until the weapon has changed; menu option and slider
+- v0.9.145 (2026-11-17): Warfarer Arisen swaps weapons (Rearmament) while he fights
+- v0.9.144 (2026-11-17): comments only (no change in behaviour)
+- v0.9.143 (2026-11-17): the Arisen's climbing camera is not switched to while a pawn is played
+- v0.9.142 (2026-11-17): the quick-use item looks in the played pawn's own bag first
+- v0.9.141 (2026-11-17): the Arisen's red hit flash while a pawn is played, two more places
+- v0.9.140 (2026-11-17): co-op auto-target uses the game's own lock-on ranges, read once per vocation
+- v0.9.139 (2026-11-17): the game's cinematic action camera is not started while a pawn is played
+- v0.9.138 (2026-11-17): the Arisen's input step no longer disturbs the played pawn's lock-on target
+- v0.9.137 (2026-11-17): developer-mode camera watch for a played pawn
+- v0.9.136 (2026-11-17): test enemies can be made unkillable from a test plan
+- v0.9.135 (2026-11-17): the 0.9.134 Dash-slot write is switched off (it did not work)
+- v0.9.134 (2026-11-17): the played pawn's guide gets the Arisen's Dash slot (tested: did not work, see 0.9.135)
+- v0.9.133 (2026-11-17): the key guide is always handed back to the Arisen
+- v0.9.132 (2026-11-17): the played pawn's running move command is ended
+- v0.9.131 (2026-11-17): the played pawn's own path-following is stopped
+- v0.9.130 (2026-11-17): 0.9.129's Dash-label change taken out again; a recorder for the label's arguments instead
+- v0.9.129 (2026-11-17): the game's "Dash" label stays on the button guide while a pawn is played
+- v0.9.128 (2026-11-17): pawn downer moved to Ctrl+F10; TestGuide 2.2
+- v0.9.127 (2026-11-17): the developer recorder follows the character being played
+- v0.9.126 (2026-11-17): dead calls found by the type index removed
+- v0.9.125 (2026-11-17): after a crash in co-op: the key table is read on demand; test commands; two test plans
+- v0.9.124 (2026-11-17): any controller layout, any keyboard layout
+- v0.9.123 (2026-11-17): the developer recorder also logs the skill charge
+- v0.9.122 (2026-11-17): the pawn downer works through the damage path
+- v0.9.121 (2026-11-17): developer tool to put a pawn down
+- v0.9.120 (2026-11-17): the magick-bow ring is switched back on when the Arisen is played again
+- v0.9.119 (2026-11-17): skill list while the played pawn climbs on a monster (verified 2026-11-17: it works)
+- v0.9.118 (2026-11-17): Vimtaking Arrow rule counts the pawns' health too
+- v0.9.117 (2026-11-17): Magick Archer: Hailstone Bolt is held to charge, Vimtaking Arrow kept for when he is hurt
+- v0.9.116 (2026-11-17): Magick Archer Arisen uses his skills back to back
+- v0.9.115 (2026-11-17): quick skills read the game's own skill table; the borrowed table is gone
+- v0.9.114 (2026-11-16): first-run experience for a new player
+- **v0.9.113 (2026-11-16): release checks; world guard while the game loads**
+- v0.9.112 (2026-11-16): selection arrow without the name; gone at once on possession
+- v0.9.111 (2026-11-16): larger selection label
+- v0.9.110 (2026-11-16): selection name on the HUD; the Arisen's magick-bow ring hidden while a pawn is played
+- v0.9.109 (2026-11-16): the played pawn leaves dead NPCs alone
+- v0.9.108 (2026-11-16): assisted Remedy Arrow
+- v0.9.107 (2026-11-16): the downed pawn's lock-on point is switched on for the Remedy Arrow
+- v0.9.106 (2026-11-16): Remedy Arrow gets the pawn's real lock-on point
+- v0.9.105 (2026-11-16): Remedy Arrow locks on the downed pawn and draws the bow first
+- v0.9.104 (2026-11-16): Magick Archer shoots without aiming
+- v0.9.103 (2026-11-16): Magick Archer switches Conversion mode by the number of enemies
+- v0.9.102 (2026-11-16): Remedy Arrow only for a downed pawn
+- v0.9.101 (2026-11-16): Magick Archer brain from a recorded demonstration; bigger test bench
+- v0.9.100 (2026-11-16): skill buttons read from the game's own assignment
+- v0.9.99 (2026-11-16): aimed-skill chords corrected to Square+Cross and Triangle+Circle
+- v0.9.98 (2026-11-16): controller select / switch reshaped around the game's own holds
+- v0.9.97 (2026-11-16): a D-pad hold no longer gives the order; L1 + stick clicks as an option
+- v0.9.96 (2026-11-16): controller: hold the D-pad to select and switch
+- v0.9.95 (2026-11-16): the played pawn keeps the lock-on
+- v0.9.94 (2026-11-16): takeover recorder (dev only), no behaviour change
+- v0.9.93 (2026-11-16): a pawn that is guiding the party stops guiding when you take it over
+- v0.9.92 (2026-11-16): the pawn being played follows the Arisen's lantern
+- v0.9.91 (2026-11-16): the hard-hit red flash is stopped at its source
+- v0.9.90 (2026-11-16): selection (F7), go to selection (F6), numpad orders the selection
+- v0.9.89 (2026-11-16): numpad keys are not aimed-skill keys
+- v0.9.88 (2026-11-16): aimed chords and keyboard aimed skills; a possessed pawn no longer runs off on an order
+- v0.9.87 (2026-11-16): aimed skills for bow pawns on a controller
+- v0.9.86 (2026-11-16): the right aim setting for the pawn; the brain stops switching on stamina-draining Thief toggles
+- v0.9.85 (2026-11-16): Archer pawn aim works whatever the Arisen's vocation
+- v0.9.84 (2026-11-16): settings sorted by how likely a player is to change them (not looked at in game yet)
+- v0.9.83 (2026-11-16): revive hold matches the game (3.8 s)
+- v0.9.82 (2026-11-16): settings window regrouped; advanced / test / legacy options in a hidden bin (not looked at in game yet)
+- **v0.9.81 (2026-11-16): release clears the Arisen's sprint state**
+- v0.9.80 (2026-11-16): lantern back to the Arisen, Arisen death protection, heal key covers the Arisen, Xbox / PlayStation button names
+- v0.9.79 (2026-11-16): lantern shortcut for the pawn; quick items from the pawn's own bag first
+- v0.9.78 (2026-11-16): co-op quick items follow the game's layout
+- v0.9.77 (2026-11-16): quick-use recovery items for the pawn being played
+- v0.9.76 (2026-11-16): co-op L1 skills no longer lost on a quick tap
+- v0.9.75 (2026-11-16): red low-health screen edge follows the possessed pawn
+- v0.9.74 (2026-11-16): automatic Thief fallback removed
+- v0.9.73 (2026-11-16): the brain skips Gut and Run / Draw and Quarter
+- v0.9.72 (2026-11-16): Trickster no longer toggles his simulacrum away
+- v0.9.71 (2026-11-15): player 2's skill list moved beside their bars
+- v0.9.70 (2026-11-15): skill list for player 2 in co-op
+- v0.9.69 (2026-11-15): revive is a hold with a filling ring
+- v0.9.68 (2026-11-15): possessed pawn revives a downed party pawn
+- v0.9.67 (2026-11-15): Trickster brain built from a recorded demonstration
+- v0.9.66 (2026-11-15): dev demonstration recorder
+- v0.9.65 (2026-11-15): brains for Magick Archer, Trickster and Warfarer
+- v0.9.64 (2026-11-15): caster Arisen tops up after fights, answers Help, cures debilitations
+- v0.9.63 (2026-11-15): possessed pawn wakes a sleeping companion or the Arisen
+- v0.9.62 (2026-11-15): caster brain with roles: buffs early, heals the hurt, bolts between big spells
+- v0.9.61 (2026-11-15): Quickspell only while incanting
+- v0.9.60 (2026-11-15): caster brain sees upper-body spells; node log of Arisen + same-vocation pawns
+- v0.9.59 (2026-11-15): caster brain for Mage and Sorcerer
+- v0.9.58 (2026-11-15): CRASH FIX, possessed-pawn interact limited to known object families
+- v0.9.57 (2026-11-15): the Arisen's health and stamina while a pawn is possessed
+- v0.9.56 (2026-11-15): brain breaks out of wait-to-be-hit stances
+- v0.9.55 (2026-11-15): the brain uses all six weapon skill slots
+- v0.9.54 (2026-11-15): brain skill watchdog; unstick ignores frozen time
+- v0.9.53 (2026-11-15): unstick only counts while he can move
+- v0.9.52 (2026-11-15): melee brain rule tightened
+- v0.9.51 (2026-11-15): melee brain for the Arisen, first version
+- v0.9.50 (2026-11-15): player 2's bars thinner and muted
+- v0.9.49 (2026-11-15): player 2 gets a health bar with the stamina bar
+- v0.9.48 (2026-11-15): player 2's stamina as a fixed HUD bar
+- v0.9.47 (2026-11-15): stamina bar: the head joint is `Head_0`
+- v0.9.46 (2026-11-15): co-op: controller reached the Arisen again (false self-check); fixed
+- v0.9.45 (2026-11-15): stamina bar anchored to the Head joint
+- v0.9.44 (2026-11-15): stamina bar: placement from the screenshot, frame offset slider
+- v0.9.43 (2026-11-15): stamina bar position computed at LockScene
+- v0.9.42 (2026-11-15): co-op stamina bar for player 2's pawn
+- v0.9.41 (2026-11-15): co-op warp brings everyone, with a toggle
+- v0.9.40 (2026-11-15): co-op: Numpad 7 warps pawns to the Arisen
+- v0.9.39 (2026-11-15): co-op: controller gyro no longer aims the Arisen
+- v0.9.38 (2026-11-15): stop the pawn's running AI action when taking control
+- v0.9.37 (2026-11-15): interact prompt drawn over the object
+- v0.9.36 (2026-11-15): Archer pawn keeps facing the target while moving in aim
+- v0.9.35 (2026-11-15): Archer pawn aims at what the reticle is on
+- v0.9.34 (2026-11-15): Archer pawn arrow steering on by default
+- v0.9.33 (2026-11-15): corrected aim-point write (still off by default); dev hook for tests
+- v0.9.32 (2026-11-15): Archer pawn reticle centred
+- v0.9.31 (2026-11-15): aim point off by default
+- v0.9.30 (2026-11-15): Archer pawn reticle and aim point
+- v0.9.29 (2026-11-15): bow aim camera for the possessed Archer; dropped items; stuck-interact fix
+- v0.9.28 (2026-11-15): Wait keeps the Arisen where he is
+- v0.9.27 (2026-11-15): skill palette off by default
+- v0.9.26 (2026-11-15): the possessed pawn gathers and loots himself
+- v0.9.25 (2026-11-15): interact helper off by default
+- v0.9.24 (2026-11-15): Interact brings the Arisen to the possessed pawn
+- v0.9.23 (2026-11-15): number row back to the game while possessing
+- v0.9.22 (2026-11-15): skill palette labels and co-op skills 3 / 4 follow the six-skill layout
+- v0.9.21 (2026-11-15): chorded skills on the possessed pawn
+- v0.9.20 (2026-11-15): co-op chord for skill 6 is Triangle+Circle
+- v0.9.19 (2026-11-15): co-op chord window 0.09 s -> 0.16 s
+- v0.9.18 (2026-11-15): the Arisen brain only fights during a battle
+- v0.9.17 (2026-11-15): quick skills read the game's own pawn AI data
+- **v0.9.16 (2026-11-15): release preparation**
+- v0.9.15 (2026-11-14): heal / revive and warp-to-me from PawnCommander; despawn clears "can't die"
+- v0.9.14 (2026-11-14): Numpad 1-6 quick skills for the selected pawn
+- v0.9.13 (2026-11-14): co-op HUD stays on keyboard prompts; chord skills 5/6 for player 2
+- v0.9.12 (2026-11-14): co-op auto-target for player 2's pawn
+- v0.9.11 (2026-11-14): unstick check on every full-stick move
+- v0.9.10 (2026-11-14): turn watchdog
+- v0.9.9 (2026-11-13): line-of-sight rule on by default
+- v0.9.8 (2026-11-13): line-of-sight flags read correctly; test dummies can't die
+- v0.9.7 (2026-11-13): dev status and robot player
+- v0.9.6 (2026-11-12): line of sight for the Arisen brain
+- v0.9.5 (2026-11-12): player 2's buttons no longer block the Arisen's own
+- v0.9.4 (2026-11-12): co-op layout file; Triangle = sprint
+- v0.9.3 (2026-11-11): co-op controller layout from the real game
+- v0.9.2 (2026-11-11): co-op stick and camera blocks rewritten
+- v0.9.1 (2026-11-11): the controller is read at all
+- v0.9.0 (2026-11-11): couch co-op (player 2 on a controller plays a pawn)
+- v0.8.11 (2026-11-10): Thief back on native controls
+- v0.8.10 (2026-11-10): no brain frames at the start of a possession
+- v0.8.9 (2026-11-10): knockdowns no longer end possession
+- v0.8.8 (2026-11-10): brain stays off while a Thief (puppeteer) pawn is possessed
+- v0.8.7 (2026-11-10): the hired Thief pawn crash with the brain on
+- v0.8.6 (2026-11-10): clicks reach the pawn with the brain on
+- v0.8.5 (2026-11-10): your clicks reach the possessed pawn again
+- v0.8.4 (2026-11-10): possessed pawn can attack again
+- v0.8.3 (2026-11-10): camera fix while possessing
+- v0.8.2 (2026-11-10): brain works while you possess a pawn (verified unattended through the command file)
+- v0.8.1 (2026-11-10): cleaner window and a test bench
+- v0.8.0 (2026-11-10): the Arisen fights like a pawn while you possess one (Archer)
+- v0.7.4-0.7.6 (2026-11-09)
+- v0.7.2-0.7.3 (2026-11-09): Thief crashes under native controls; Thief falls back to Mode 2
+- v0.7.1 (2026-11-08): native processor setup fixed
+- v0.7.0 (2026-11-08): native Arisen controls, play-tested on Fighter and Mage
+- v0.6.2 (2026-11-08): native HUD as the Arisen, 6 skill slots, Fighter combat feel
+- v0.6.1 (2026-11-08): ROOT CAUSE of the "far from Arisen" CTD found live
+- v0.6.0
+- v0.5.4 (Native HUD Skill Palette Redirection & Arisen Save Safety)
+- v0.5.3 (Fighter "Defend" — Verified Native Action + Guard-Walk)
+- v0.5.2 (Fighter Shield Guard & Native Skill HUD Resolution)
+- v0.5.1 (The True Sprint Breakthrough: Decoupled is_strafe & Player-Accurate Dash Stack)
+- v0.5.0 (Skill HUD Sync, Vocation-Accurate Fighter Defend, Spell Release Completion & Full Sprint)
+- v0.4.0-poc (Working Pawn Possession + Combat & Skills)
+- v0.3.0-poc (Working Camera Switch + Movement)
+- v0.2.0-poc
+- v0.1.0-poc
