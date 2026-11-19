@@ -2,6 +2,8 @@
 
 One line per change, newest first.
 
+- v0.9.167 (2026-11-19): Archer pawn skills used from the hip abort
+- v0.9.166 (2026-11-19): Archer pawn reticle off screen on some PCs
 - v0.9.165 (2026-11-18): developer only: robot "antics" for co-op shots
 - v0.9.164 (2026-11-18): developer only: the robot player can fight
 - v0.9.163 (2026-11-18): free arrows also while the pawns fight on their own
