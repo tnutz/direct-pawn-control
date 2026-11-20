@@ -2,6 +2,8 @@
 
 One line per change, newest first.
 
+- v0.9.170 (2026-11-20): two controllers, the pawn feels like the player, mod API
+- v0.9.170-dev1 (2026-11-19, dev build, untested, not released): whoever you play is the player; mod API; two controllers
 - v0.9.169 (2026-11-19): camera transition, slow motion and glow when control changes hands
 - v0.9.168 (2026-11-19): crash in the aim camera; Archer pawn shots from the hip turned away from the target
 - v0.9.167 (2026-11-19): Archer pawn skills used from the hip abort

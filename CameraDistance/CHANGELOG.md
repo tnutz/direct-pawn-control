@@ -2,6 +2,7 @@
 
 One line per change, newest first.
 
+- 2.9.9 (2026-11-19): joseau11's co-op changes
 - 2.9.8 (2026-11-17): the status names aiming as aiming
 - 2.9.7 (2026-11-17): names checked against the game's type index
 - 2.9.6 (2026-11-16): world guard while the game loads
