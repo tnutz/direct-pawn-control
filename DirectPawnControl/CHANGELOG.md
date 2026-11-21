@@ -2,6 +2,66 @@
 
 One line per change, newest first.
 
+- **0.9.172 (2026-11-21): release**
+- 0.9.172-dev52: a friend's L3 + R3 takes the next character
+- 0.9.172-dev51: settings from older versions start fresh (key bindings kept)
+- 0.9.172-dev50: L3 + R3 joins in 0.6 s; the keyboard start no longer sticks
+- 0.9.172-dev49: player 2 lights up while still holding L3 + R3, and that hold can't end co-op
+- 0.9.172-dev48: player 2's glow waits for their L3 + R3
+- 0.9.172-dev47: a new co-op start decides the controllers afresh
+- 0.9.172-dev46: player 1 keeps their device; no setting
+- 0.9.172-dev45: kept glows on by default, with a tick per player
+- 0.9.172-dev44: Ctrl + F6 with keyboard player 1 waits cleanly for player 2; a minute of camera diagnostics
+- 0.9.172-dev43: a stick's camera share no longer sticks after a flick (keyboard player 1)
+- 0.9.172-dev42: the Arisen glows amber in co-op; player 2 camera diagnostics
+- 0.9.172-dev41: players 3+'s right sticks reach the camera; kept glow follows the tick box
+- 0.9.172-dev40: join glows in each player's colour; diagnostics for players 3+'s camera sticks
+- 0.9.172-dev39: controller sticks turn the camera with keyboard player 1 (second try)
+- 0.9.172-dev38: stick camera with keyboard player 1, button names per player, tick boxes, leave glow, no riftstone prompt
+- 0.9.172-dev37: players 2+ are not carried off; smooth mouse camera with keyboard player 1; overlays hidden in the Rift
+- 0.9.172-dev36: players 3+ get target dots, markers and camera turning; player 1 on keyboard with three controllers
+- 0.9.172-dev35: Pawn Tactical Wheel kept shut on controllers in co-op
+- 0.9.172-dev34: test down asks the ActionManager directly
+- 0.9.172-dev33: test down makes the pawn collapse
+- 0.9.172-dev32: given arrows weigh nothing for their carrier only; game's down chime instead of our alert; test downs look real
+- 0.9.172-dev31: given arrows without the popup; test "down" picks a pawn nobody plays
+- 0.9.172-dev30: downed-party alert
+- 0.9.172-dev29: a played Archer is given special arrows it lacks (weightless)
+- 0.9.172-dev28: special arrows not used up, on by default
+- 0.9.172-dev27: co-op overlays on the game cameras where play goes on
+- 0.9.172-dev26: co-op overlays stay while climbing
+- 0.9.172-dev25: player 2's automatic target stays put
+- 0.9.172-dev24: big monsters get an automatic co-op target from their body's edge
+- 0.9.172-dev23: DPC_dbg.save for TestGuide 2.7 test settings
+- 0.9.172-dev22: "Both sticks" camera turning by default (coop-cam-2)
+- 0.9.172-dev21: settings window reorganised
+- 0.9.172-dev20: player 1 flick targeting and three co-op camera turn modes
+- 0.9.172-dev19: switch glow 1.8 s by default
+- 0.9.172-dev18: bow skills from the hip in co-op; two controllers and player 2 rumble on by default
+- 0.9.172-dev17: 16:9 safe area off by default
+- 0.9.172-dev16: co-op aiming on by default
+- 0.9.172-dev15: co-op kept target no longer jumps to the nearest enemy
+- 0.9.172-dev14: played pawn keeps sprinting (KeepDash on by default)
+- 0.9.172-dev13: pawn sprint, round 3 (the game's Dash option on the played pawn)
+- 0.9.172-dev12: pawn sprint still ends (pawn-dash-1), dev probe hook
+- 0.9.172-dev11: coop-aim-2 fixes (P1 walking pulled to target, double flicks, R3 release)
+- 0.9.172-dev10: played pawn's sprint fades back to run speed (suspected cause, test pawn-dash-1)
+- 0.9.172-dev9: P1 target no longer steers the Arisen's walking
+- 0.9.172-dev8 (2026-11-20)
+- 0.9.172-dev7 (2026-11-20)
+- 0.9.172-dev6 (2026-11-20 morning)
+- 0.9.172-dev5 (2026-11-20 overnight)
+- 0.9.172-dev4 (2026-11-20 overnight)
+- 0.9.172-dev3 (2026-11-20 overnight)
+- 0.9.172-dev2 (2026-11-20 overnight)
+- 0.9.172-dev1 (2026-11-20 overnight)
+- 0.9.171-dev7 (2026-11-20)
+- 0.9.171-dev6 (2026-11-20)
+- 0.9.171-dev5 (2026-11-20)
+- 0.9.171-dev4 (2026-11-20)
+- 0.9.171-dev3 (2026-11-20)
+- 0.9.171-dev2 (2026-11-20)
+- v0.9.171-dev1 (2026-11-20 night, dev build, untested in game, not released): co-op, any combination
 - v0.9.170 (2026-11-20): two controllers, the pawn feels like the player, mod API
 - v0.9.170-dev1 (2026-11-19, dev build, untested, not released): whoever you play is the player; mod API; two controllers
 - v0.9.169 (2026-11-19): camera transition, slow motion and glow when control changes hands

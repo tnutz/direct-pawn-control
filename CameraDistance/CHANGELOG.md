@@ -2,6 +2,26 @@
 
 One line per change, newest first.
 
+- **2.9.18 (2026-11-21): release, with DirectPawnControl 0.9.172**
+- 2.9.18-dev5 (2026-11-21): new crane defaults
+- 2.9.18-dev4 (2026-11-21): crane look-down 50 degrees; old settings start fresh
+- 2.9.18-dev3 (2026-11-21): the Rift switch is immediate
+- 2.9.18-dev2 (2026-11-21): no co-op camera in the Rift
+- 2.9.18-dev1 (2026-11-21): edge markers for players 3 and up
+- 2.9.17-dev1 (2026-11-21): calmer co-op camera, marker colours
+- 2.9.16-dev1 (2026-11-21): crane no longer flips the view; player 1 gets an edge marker
+- 2.9.15-dev1 (2026-11-21): co-op crane against walls
+- 2.9.14-dev1 (2026-11-21): game cameras, caves, camera log
+- 2.9.13-dev6 (2026-11-21): climbing distance default 6 m
+- 2.9.13-dev5 (2026-11-21): climbing distance from the first moment, and the off-screen marker while climbing
+- 2.9.13-dev4 (2026-11-21): climbing options next to the co-op camera
+- 2.9.13-dev3 (2026-11-21): no joint offsets while climbing
+- 2.9.13-dev2 (2026-11-20): climbing camera pulled back
+- 2.9.13-dev1 (2026-11-20): co-op framing while climbing
+- 2.9.12-dev2 (2026-11-20): co-op defaults from the tests
+- 2.9.12-dev1 (2026-11-20)
+- 2.9.11-dev1 (2026-11-20 overnight)
+- 2.9.10-dev1 (2026-11-20, dev): framing when both co-op players are on pawns
 - 2.9.9 (2026-11-19): joseau11's co-op changes
 - 2.9.8 (2026-11-17): the status names aiming as aiming
 - 2.9.7 (2026-11-17): names checked against the game's type index
