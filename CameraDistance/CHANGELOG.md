@@ -2,6 +2,8 @@
 
 One line per change, newest first.
 
+- **2.9.19 (2026-11-22): release, with DirectPawnControl 0.9.173**
+- 2.9.19-dev1 (2026-11-21): off-screen markers in each player's chosen colour
 - **2.9.18 (2026-11-21): release, with DirectPawnControl 0.9.172**
 - 2.9.18-dev5 (2026-11-21): new crane defaults
 - 2.9.18-dev4 (2026-11-21): crane look-down 50 degrees; old settings start fresh

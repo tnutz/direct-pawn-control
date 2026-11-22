@@ -2,6 +2,13 @@
 
 One line per change, newest first.
 
+- **0.9.173 (2026-11-22): release, with Camera Distance 2.9.19**
+- 0.9.173-dev6 (2026-11-22): colour order Cyan, White, Green, Magenta, Red, Gold
+- 0.9.173-dev5 (2026-11-22): White's glow is Counterslash (steady white)
+- 0.9.173-dev4 (2026-11-22): colour Preview works on the Arisen
+- 0.9.173-dev3 (2026-11-22): White player colour glows white
+- 0.9.173-dev2 (2026-11-22): mod API 1.2 (possess / release_pawn), keyboard master switch, Clear on every key
+- 0.9.173-dev1 (2026-11-21): each player picks their colour
 - **0.9.172 (2026-11-21): release**
 - 0.9.172-dev52: a friend's L3 + R3 takes the next character
 - 0.9.172-dev51: settings from older versions start fresh (key bindings kept)
