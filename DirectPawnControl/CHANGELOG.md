@@ -2,6 +2,10 @@
 
 One line per change, newest first.
 
+- **0.9.175 (2026-11-23): release (Camera Distance stays 2.9.19)**
+- 0.9.175-dev3 (2026-11-23): Dullahan compatibility, the right config table
+- 0.9.175-dev2 (2026-11-23): pause Dullahan's Rearmament while a pawn is played
+- 0.9.175-dev1 (2026-11-23): say why a pawn skill didn't start
 - **0.9.174 (2026-11-23): release (Camera Distance stays 2.9.19)**
 - 0.9.174-dev1 (2026-11-23): option
 - **0.9.173 (2026-11-22): release, with Camera Distance 2.9.19**
