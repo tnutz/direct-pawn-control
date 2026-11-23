@@ -2,6 +2,8 @@
 
 One line per change, newest first.
 
+- **0.9.174 (2026-11-23): release (Camera Distance stays 2.9.19)**
+- 0.9.174-dev1 (2026-11-23): option
 - **0.9.173 (2026-11-22): release, with Camera Distance 2.9.19**
 - 0.9.173-dev6 (2026-11-22): colour order Cyan, White, Green, Magenta, Red, Gold
 - 0.9.173-dev5 (2026-11-22): White's glow is Counterslash (steady white)
