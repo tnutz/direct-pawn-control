@@ -2,6 +2,10 @@
 
 One line per change, newest first.
 
+- **0.9.176 (2026-11-23): release (Camera Distance stays 2.9.19)**
+- 0.9.176-dev16..18 (2026-11-23): a taken-over pawn kept running with its AI's last move
+- 0.9.176-dev8..13 (2026-11-23): chant cancel for a played Mage / Sorcerer
+- 0.9.176-dev1..7 (2026-11-23): freeze when taking control of a leaning pawn
 - **0.9.175 (2026-11-23): release (Camera Distance stays 2.9.19)**
 - 0.9.175-dev3 (2026-11-23): Dullahan compatibility, the right config table
 - 0.9.175-dev2 (2026-11-23): pause Dullahan's Rearmament while a pawn is played
