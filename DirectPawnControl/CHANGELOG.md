@@ -2,6 +2,7 @@
 
 One line per change, newest first.
 
+- 0.9.177-dev1 (2026-11-25): branch fix/galvanize-and-lean-guards, for testing (VERSION stays 0.9.176)
 - **0.9.176 (2026-11-23): release (Camera Distance stays 2.9.19)**
 - 0.9.176-dev16..18 (2026-11-23): a taken-over pawn kept running with its AI's last move
 - 0.9.176-dev8..13 (2026-11-23): chant cancel for a played Mage / Sorcerer
