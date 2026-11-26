@@ -2,6 +2,9 @@
 
 One line per change, newest first.
 
+- 2.9.20 (2026-11-26): released with Direct Pawn Control 0.9.177
+- 2.9.20-dev4 (2026-11-25): presets for other mods
+- 2.9.20-dev1 (2026-11-24): lens vignette on ultrawide screens
 - **2.9.19 (2026-11-22): release, with DirectPawnControl 0.9.173**
 - 2.9.19-dev1 (2026-11-21): off-screen markers in each player's chosen colour
 - **2.9.18 (2026-11-21): release, with DirectPawnControl 0.9.172**

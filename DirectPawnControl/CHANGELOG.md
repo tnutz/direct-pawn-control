@@ -2,6 +2,39 @@
 
 One line per change, newest first.
 
+- **0.9.177 (2026-11-26): release**
+- **0.9.177-dev61 (2026-11-26): release prep, split screen as an early release**
+- 0.9.177-dev60 (2026-11-26): co-op D-pad gestures removed
+- 0.9.177-dev59 (2026-11-26): co-op D-pad gestures play
+- 0.9.177-dev58 (2026-11-26): co-op settings by camera kind
+- 0.9.177-dev57 (2026-11-26): join flash in split screen; keyboard start gives the next controller to player 2
+- 0.9.177-dev56 (2026-11-26): no player glow in split screen
+- 0.9.177-dev55 (2026-11-26): boons reach AI pawns too
+- 0.9.177-dev54 (2026-11-25): each player's camera in split screen
+- 0.9.177-dev53 (2026-11-25): card placement follows the co-op camera
+- 0.9.177-dev52 (2026-11-25): lower side cards; player 1 keeps the game's HUD in split screen
+- 0.9.177-dev51 (2026-11-25): one-of-a-few choices as a row of buttons
+- 0.9.177-dev50 (2026-11-25): split-screen sound from the middle of the players
+- 0.9.177-dev49 (2026-11-25): co-op cards at the side
+- 0.9.177-dev48 (2026-11-25): main choices as radio-style boxes
+- 0.9.177-dev47 (2026-11-25): settings window reorganised
+- 0.9.177-dev46 (2026-11-25): all Mage support spells aim at the ally you look at
+- 0.9.177-dev45 (2026-11-25): boons go to the ally you look at
+- 0.9.177-dev44 (2026-11-25): world bar label next to its bar
+- 0.9.177-dev43 (2026-11-25): nameplates hidden through the game's own alpha
+- 0.9.177-dev42 (2026-11-25): game nameplates really hidden while split
+- 0.9.177-dev41 (2026-11-25): no game nameplates while split
+- 0.9.177-dev40 (2026-11-25): split screen fixes
+- 0.9.177-dev39 (2026-11-25): split screen, bars and cards per view
+- 0.9.177-dev38 (2026-11-24): split screen, player 2's right stick stays his
+- 0.9.177-dev37 (2026-11-24): API 1.3 for split screen
+- 0.9.177-dev32..36 (2026-11-24): co-op bars, rumble, pilot groups
+- 0.9.177-dev31 (2026-11-24): player-identity pilot
+- **0.9.177-dev28..30 (2026-11-24): release check findings, player 1's card**
+- 0.9.177-dev24..27 (2026-11-24): a played pawn's lock-on was measured from the Arisen (the targeting bug)
+- 0.9.177-dev21..23 (2026-11-24): feel A/B switch, card round 2, co-op D-pad orders
+- 0.9.177-dev7..20 (2026-11-24): fixes and co-op features from hand tests
+- 0.9.177-dev1..6 (2026-11-24): a played pawn's input sees the frame the Arisen's does
 - **0.9.176 (2026-11-23): release (Camera Distance stays 2.9.19)**
 - 0.9.176-dev16..18 (2026-11-23): a taken-over pawn kept running with its AI's last move
 - 0.9.176-dev8..13 (2026-11-23): chant cancel for a played Mage / Sorcerer
