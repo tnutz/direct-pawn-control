@@ -2,6 +2,27 @@
 
 One line per change, newest first.
 
+- **0.9.178 (2026-11-26): release**
+- 0.9.178-dev20 (2026-11-26): the Arisen's climbing camera no longer holds the view while a pawn is played
+- 0.9.178-dev19 (2026-11-26): player 1's PS5 touchpad opens the map with player 2 on the Arisen
+- 0.9.178-dev18 (2026-11-26): whoever opens a menu drives it; the cards show each player's own controller
+- 0.9.178-dev17 (2026-11-26): the menu note names whoever drives the menu
+- 0.9.178-dev16 (2026-11-26): a menu stays with whoever opened it
+- 0.9.178-dev15 (2026-11-26): the menu note higher and bigger
+- 0.9.178-dev14 (2026-11-26): the menu note is drawn over the game's menu
+- 0.9.178-dev13 (2026-11-26): a note when player 2 presses buttons in a menu player 1 drives
+- 0.9.178-dev12 (2026-11-26): player 1 drives the game's menus while player 2 has the Arisen
+- 0.9.178-dev11 (2026-11-26): the controllers no longer swap when co-op resumes with player 2 on the Arisen
+- 0.9.178-dev10 (2026-11-26): co-op comes back after a Ferrystone or cutscene, with every player on their character
+- 0.9.178-dev9 (2026-11-26): Ctrl + F6 from keyboard and mouse no longer gives player 1 a controller
+- 0.9.178-dev8 (2026-11-26): player 2 on a second pawn turns the shared camera
+- 0.9.178-dev7 (2026-11-26): player 2 on the Arisen gets the Arisen's card and bars; own-spot cards draw player 1's; row is the default again
+- 0.9.178-dev6 (2026-11-26): co-op defaults: player 2 on the Arisen is "classic", player 1 gets a card on a shared screen; dev5's camera add taken out
+- 0.9.178-dev5 (2026-11-26): player 2 turns the shared camera when player 1 is on a pawn
+- 0.9.178-dev4 (2026-11-26): Ctrl + F6 with player 1 on a controller
+- 0.9.178-dev3 (2026-11-26): Ferrystone crash with a pawn played
+- 0.9.178-dev2 (2026-11-26): lean guards, Galvanize watch and stale-dash fix ported into the split
+- 0.9.178-dev1 (2026-11-26): the script is split into parts, no change in behaviour
 - **0.9.177 (2026-11-26): release**
 - **0.9.177-dev61 (2026-11-26): release prep, split screen as an early release**
 - 0.9.177-dev60 (2026-11-26): co-op D-pad gestures removed
