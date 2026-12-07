@@ -16,6 +16,11 @@ end
 
 local function warp_arisen_to_pawn()
     if not (state.active and state.arisen_chara and state.pawn_chara) then return end
+    -- 0.9.179-dev6: the keys are player 1's; the Arisen is player 2's character in this arrangement
+    if R.cp and R.cp.on and R.cp.char and R.cp.char[2] == "arisen" then
+        R.note = { text = "The Arisen is player 2's: F8 leaves him where he is", t_end = os.clock() + 3.0 }
+        return
+    end
     local pawn_xf = call(state.pawn_chara, "get_Transform")
     local pawn_pos = pawn_xf and call(pawn_xf, "get_Position")
     if not pawn_pos then return end

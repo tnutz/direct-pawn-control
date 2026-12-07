@@ -1,0 +1,96 @@
+{
+ "id": "release-check-179-1",
+ "title": "0.9.179 release check: split-screen co-op in every arrangement (who steers, chants and owns which view)",
+ "intro": "About 18 min. Two people, two controllers, a Mage or Sorcerer pawn. The plan switches split screen itself and puts it back at the end; spawns three still goblins and removes them.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev29",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_release-check-179-1.json",
+  "show": [
+   "ver",
+   "split",
+   "who",
+   "cam",
+   "sticks"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local S=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(S and S.version)",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return (S.active and 'SPLIT' or 'one view')..' | P2 angle fixes '..tostring(S.proc and S.proc.n)..' (on '..tostring(S.proc_on)..')'",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..')'",
+   "cam": "local ok,v=pcall(function() local cm=sdk.get_managed_singleton('app.CameraManager'); local mcc=cm:call('getMainCameraController',0); local go=mcc:call('get_TargetObject'); local p=_G.DPC_dbg.R.players(); local function is(c) return c and go and c:call('get_GameObject'):get_address()==go:get_address() end; if is(p[1]) then return 'player 1 view: on PLAYER 1' elseif is(p[2]) then return 'player 1 view: on PLAYER 2 (wrong in split)' end; return 'player 1 view: other' end); return ok and v or '-'",
+   "sticks": "local A=_G.DPC_API; if not (A and A.view_axes) then return '-' end; local a,b=A.view_axes(1),A.view_axes(2); return string.format('view input P1 rx %.1f | P2 rx %.1f', a and a.rx or 0, b and b.rx or 0)"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if REL_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then REL_SPLIT = S.cfg.enabled; S.cfg.enabled = true end end",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/11 SETUP (about 18 min, two people): reset scripts first (needs DPC 0.9.179-dev29 + Split Screen 0.2.1-dev2: 'ver'). Player 1 on a CONTROLLER, player 2 on a CONTROLLER. Have a Mage or Sorcerer pawn in the party. This plan turns split screen ON now, OFF for step 9 and on again for step 10, and back to how you had it at the end. Three still, unkillable goblins appear ahead. Start co-op as usual (player 1 on the Arisen, player 2 on a pawn): 'split' says SPLIT. End."
+  },
+  {
+   "wait": true,
+   "text": "2/11 ARRANGEMENT A (P1 Arisen, P2 pawn). Player 2 walks his pawn at HALF stick in four directions, stopping between: he goes where pushed in HIS view and stays facing that way when he stops? Each right stick turns only its own view ('sticks' shows who)? End."
+  },
+  {
+   "wait": true,
+   "text": "3/11 A, CHANTS: player 2's pawn should be the Mage/Sorcerer (switch pawn if needed). Player 2 chants; while he chants, player 1 swings his camera and pushes his left stick. Player 2's chant must face player 2's view and NOT follow player 1. 'P2 angle fixes' counts up. Player 1 chants with the Arisen too: normal? End."
+  },
+  {
+   "wait": true,
+   "text": "4/11 ARRANGEMENT B: player 1 takes a pawn (F7 to mark, F6 to take, or your usual way), then player 2 takes the Arisen (L1 + left stick click). 'who' says P2 Arisen (classic). 'cam' must say player 1 view: on PLAYER 1 (this was the 'both screens are the Arisen' bug). Each right stick turns only its own view? End."
+  },
+  {
+   "wait": true,
+   "text": "5/11 B, PLAYER 2 MOVES: player 2 walks the Arisen at HALF stick in four directions, stopping between: goes where pushed in his view, no turning back toward player 1's camera when he stops? Full stick run fine? End."
+  },
+  {
+   "wait": true,
+   "text": "6/11 B, PLAYER 2 CHANTS: player 2 chants with the Arisen while player 1 swings his camera and pushes his left stick: the Arisen's chant must face player 2's view only. Do the spell rings show on the goblins for player 2? End."
+  },
+  {
+   "wait": true,
+   "text": "7/11 B, PLAYER 1'S PAWN: player 2 hands off. Player 1 walks, attacks, uses two skills and chants with his pawn: all work, and the Arisen does nothing? Then player 2 attacks and casts while player 1 hands off: player 1's pawn does nothing? End."
+  },
+  {
+   "wait": true,
+   "text": "8/11 ARRANGEMENT C: player 2 takes a pawn (both on pawns). Player 2 half-stick walks and chants while player 1 swings his camera: player 2's pawn follows only player 2? 'cam' says PLAYER 1. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "local S=_G.DPC_SplitScreen; if S and not REL_SHARED then REL_SHARED = true; S.cfg.enabled = false end",
+   "text": "9/11 SHARED SCREEN (the plan turned split screen off): put player 2 back on the Arisen (player 1 on a pawn). As in the released version, the one camera follows the Arisen. Both play a little: nothing worse than before? End."
+  },
+  {
+   "wait": true,
+   "text": "10/11 PLAYER 1 ON KEYBOARD AND MOUSE (split screen back on): end co-op, start it from the keyboard (Ctrl+F6), player 2 touches his controller. Player 1 takes a pawn, player 2 takes the Arisen. Player 1 uses skills on his pawn from the keyboard (they must work: dev22 broke this) while player 2 chants with the Arisen: player 1's movement keys must not turn the Arisen's chant. End.",
+   "each_frame": "local S=_G.DPC_SplitScreen; if S and not REL_SPLIT2 then REL_SPLIT2 = true; S.cfg.enabled = true end"
+  },
+  {
+   "wait": true,
+   "each_frame": "if not REL_DONE then REL_DONE = true; local S=_G.DPC_SplitScreen; if S and REL_SPLIT ~= nil then S.cfg.enabled = REL_SPLIT; S.save() end end",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "11/11 DONE: split screen is back to how you had it, goblins removed. Tell Claude which steps were not right (step number + what you saw). End."
+  }
+ ]
+}

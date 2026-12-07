@@ -63,7 +63,10 @@ R.ring_hook = function()
     sdk.hook(m, function(args)
         thread.get_hook_storage().dpc_ring = args[2]
     end, function(retval)
-        if state.active and not coop.active and cfg.hide_arisen_ring ~= false then
+        -- 0.9.179-dev7 (spell-rings-1: the rings did not show): this hook switched the very rings the dev3 spell rings point at the
+        -- played Mage / Sorcerer off. Not while those are wanted (R.spell_rings_want).
+        local sr_want = R.spell_rings_want and R.spell_rings_want()
+        if state.active and not coop.active and cfg.hide_arisen_ring ~= false and not sr_want then
             pcall(function()
                 local u = sdk.to_managed_object(thread.get_hook_storage().dpc_ring)
                 local go = u and u:call("get_GameObject")
@@ -455,7 +458,7 @@ R.int_scan = function(chara)
                     if not go or skip[go:get_address()] then return end
                     local q = go:call("get_Transform"):call("get_Position")
                     local d = math.sqrt((q.x - px) ^ 2 + (q.y - py) ^ 2 + (q.z - pz) ^ 2)
-                    if d > range or (bd and d >= bd) then return end
+                    if d > range + 6.0 then return end -- dev99: a big corpse's loot can be metres from its root (checked below)
                     -- a character counts only when dead (a corpse to loot): no talking, no live enemies
                     local ch = go:call("getComponent(System.Type)", sdk.typeof("app.Character"))
                     local dead = false
@@ -490,6 +493,7 @@ R.int_scan = function(chara)
                             end
                         end
                     end
+                    if not dead and d > range then return end
                     if (o:call("get_NumInteractPoints") or 0) < 1 then return end
                     -- v0.9.58 CRASH FIX: only object families the pawn has been seen to use safely. Forcing
                     -- the interact on gm52_029 (a vocation guild counter, meant to open a menu for the
@@ -502,7 +506,45 @@ R.int_scan = function(chara)
                         R.int_rift_skips = (R.int_rift_skips or 0) + 1
                         return
                     end
-                    best, bd, bn, bdead = o, d, nm, dead
+                    -- 0.9.179-dev80 (reported: player 1's pawn next to a downed cyclops, F pressed 31 times without picking up the item; recorder: every press went to the cyclops corpse, already looted, never to the dropped item):
+                    -- a corpse looted by a played pawn in the last 60 s is passed over, and anything else beats a corpse
+                    -- (a big monster's root can be nearer than the item lying by its head)
+                    -- 0.9.179-dev99 (reported: a played pawn could loot a large corpse only once, though it still glowed):
+                    -- dev80 passed over a corpse for 60 s after one press, and every press used interact point 0. A big
+                    -- monster has a point per piece of loot. A corpse now counts while any of its points is still enabled or
+                    -- glowing (isEmissiveEnable = the glow), the nearest such point is the one used, and the distance is to
+                    -- that point (a cyclops's root can be metres from the loot by its head). No point left: passed over.
+
+
+                    local pno = 0
+                    if dead then
+                        local m_en, m_gl, m_pos = R.int_pt_methods()
+                        if m_en then
+                            local n = o:call("get_NumInteractPoints") or 0
+                            local pick, pd = nil, nil
+                            for i = 0, math.min(n, 16) - 1 do
+                                local on = m_en:call(o, i) == true or (m_gl and m_gl:call(o, i) == true)
+                                if on then
+                                    local pd_i = d
+                                    if m_pos then
+                                        local pp = m_pos:call(o, i)
+                                        if pp then pd_i = math.sqrt((pp.x - px) ^ 2 + (pp.y - py) ^ 2 + (pp.z - pz) ^ 2) end
+                                    end
+                                    if not pd or pd_i < pd then pick, pd = i, pd_i end
+                                end
+                            end
+                            if not pick then R.int_empty_corpses = (R.int_empty_corpses or 0) + 1; return end
+                            pno = pick
+                            d = math.min(d, pd)
+                            if d > range then return end
+                        end
+                    end
+                    if d > range then return end
+                    local sc = d + (dead and range or 0.0)
+                    if bd and sc >= bd then return end
+                    best, bd, bn, bdead = o, sc, nm, dead
+                    R.int_scan_go = go
+                    R.int_scan_pno = pno
                     R.int_scan_pos = { q.x, q.y, q.z }; R.int_scan_last = R.int_scan_pos
                 end)
             end
@@ -602,6 +644,22 @@ R.int_label_for = function(name, dead, item)
     if name:find("^gm80_001") then return "Open chest" end
     return "Gather / use"
 end
+-- dev99: InteractiveObject's per-point methods, resolved once (nil when the game lacks them: then point 0 as before)
+R.int_pt_methods = function()
+    if R.int_pt_m == nil then
+        R.int_pt_m = false
+        pcall(function()
+            local td = sdk.find_type_definition("app.InteractiveObject")
+            local en = td:get_method("isInteractEnable(System.UInt32)")
+            if en then
+                R.int_pt_m = { en, td:get_method("isEmissiveEnable(System.UInt32)"), td:get_method("getInteractPointPosition(System.UInt32)") }
+            end
+        end)
+    end
+    if not R.int_pt_m then return nil end
+    return R.int_pt_m[1], R.int_pt_m[2], R.int_pt_m[3]
+end
+
 R.xint_tick = function(sl, chara, raw, who)
     if not (cfg.pawn_interact and chara) then return end
     local now = os.clock()
@@ -609,6 +667,7 @@ R.xint_tick = function(sl, chara, raw, who)
         sl.int_next = now + 0.2
         local best, bn, bdead, bd, bpos = R.int_scan(chara)
         sl.int_obj, sl.int_name, sl.int_dead, sl.int_pos = best, bn, bdead, bpos
+        sl.int_pno = best and R.int_scan_pno or 0
         sl.int_item = bn ~= nil and bn:find("^gm82_000") ~= nil
         sl.int_label = best and R.int_label_for(bn, bdead, sl.int_item) or nil
     end
@@ -628,7 +687,7 @@ R.xint_tick = function(sl, chara, raw, who)
         sl.int_last_t = now
         local pt = sdk.create_instance("app.InteractManager.InteractPoint"):add_ref()
         pt:set_field("Object", obj)
-        pt:set_field("PointNo", 0)
+        pt:set_field("PointNo", sl.int_pno or 0) -- dev99: the loot point still to take
         im:call("addActiveInteract(app.Character, app.InteractManager.InteractPoint)", chara, pt)
         im:call("executeInteract(app.Character)", chara)
         if item then obj:get_field("StartInteractHandler"):call("Invoke", 0, chara) end
@@ -1193,13 +1252,13 @@ end
 R.gyro_tick = function()
     R.danger_unstick()
     if state.active and cfg.possess_danger_pawn then R.danger_hook() end
-    if not (coop.active and cfg.coop_no_gyro) then return end
+    if not ((coop.active or (R.cp and R.cp.on)) and cfg.coop_no_gyro) then return end -- dev102: every co-op arrangement
     if not R.gyro_hooked then
         R.gyro_hooked = true
         pcall(function()
             local m = sdk.find_type_definition("app.UserPadManager"):get_method("isMotionSensorEnable")
             sdk.hook(m, function(args) end, function(retval)
-                if coop.active and cfg.coop_no_gyro then
+                if (coop.active or (R.cp and R.cp.on)) and cfg.coop_no_gyro then
                     R.gyro_blocked = (R.gyro_blocked or 0) + 1
                     return sdk.to_ptr(0)
                 end
@@ -1280,6 +1339,7 @@ R.ferry_begin = function(src)
     if F.live then return end
     F.live, F.t0, F.n = true, os.clock(), (F.n or 0) + 1
     log_msg("Ferrystone: the flow started (" .. tostring(src) .. "); DPC holds still until it is over")
+    if R.notes_event then R.notes_event("ferrystone started") end
     R.ferry_quiet()
     R.ferry_let_go(src)
 end
@@ -1290,6 +1350,7 @@ R.ferry_end = function(why)
     F.until_t = os.clock() + 1.5 -- a short wait after, while the party lands
     F.seen = {} -- log the next flow's steps again
     log_msg(string.format("Ferrystone: over (%s, %.1f s)", tostring(why), os.clock() - (F.t0 or os.clock())))
+    if R.notes_event then R.notes_event("ferrystone over") end
 end
 R.ferry_tick = function()
     local F = R.ferry

@@ -816,7 +816,7 @@ R.cards_world_on = function()
     return cfg.coop_player_card ~= false and cfg.coop_skill_palette ~= false and b >= 2 and b <= 5
         and (coop.active or (R.cp and R.cp.on)) or false
 end
-R.npl_set, R.npl_hidden = {}, {}
+R.npl_set, R.npl_hidden, R.npl_ui_hide = {}, {}, {}
 R.npl_tick = function()
     local now = os.clock()
     if now < (R.npl_next or 0) then return end
@@ -829,6 +829,7 @@ R.npl_tick = function()
         end
     end
     R.npl_set = set
+    if not next(set) then R.npl_ui_hide = {} end
     -- dev41: split screen: the game places its nameplates with player 1's camera but draws them over the whole
     -- screen, so one near the line stretched into the next view (reported with a screenshot). Hidden while split.
     R.npl_split = R.views_on and R.views_on() or false
@@ -836,6 +837,7 @@ R.npl_tick = function()
     R.npl_fixed = R.npl_fixed or {}
     R.npl_any = next(set) ~= nil or next(R.npl_hidden) ~= nil or (R.npl_fix_left or 0) > 0
 end
+R.npl_set_any = function() return next(R.npl_set) ~= nil end
 R.npl_hook = function()
     local td = sdk.find_type_definition("app.ui022601")
     local m = td and td:get_method("update")
@@ -873,6 +875,8 @@ R.npl_hook = function()
             local panel = hg and hg:get_field("Parent")
             if not panel then return end
             local key = ui:get_address()
+            -- dev103: the whole nameplate (vocation icon and name too) fades out for played characters, in calcAlpha
+            R.npl_ui_hide[key] = R.npl_set[ca] or nil
             if R.npl_set[ca] then
                 panel:call("set_Visible", false)
                 R.npl_hidden[key] = true
@@ -895,10 +899,23 @@ R.npl_alpha_hook = function()
     local td = sdk.find_type_definition("app.ui022601")
     local m = td and td:get_method("calcAlpha")
     if not m then log_msg("split screen: app.ui022601.calcAlpha not found (game update?)"); return end
-    sdk.hook(m, nil, function(rv)
-        if not R.npl_split then return rv end
-        R.npl_alpha_n = R.npl_alpha_n + 1
-        return sdk.float_to_ptr(0.0)
+    -- dev103 (reported with a screenshot: P2's main pawn in shared screen still had the game's name and vocation
+    -- icon over DPC's bars, which follow the character differently): a nameplate whose character someone plays
+    -- (R.npl_ui_hide, filled by the update hook above from R.npl_set) also gets alpha 0. Fast path: a Lua flag and
+    -- an integer address compare, no managed objects.
+    sdk.hook(m, function(args)
+        if R.npl_any and not R.npl_split then thread.get_hook_storage().dpc_npa = sdk.to_int64(args[2]) end
+    end, function(rv)
+        if R.npl_split then
+            R.npl_alpha_n = R.npl_alpha_n + 1
+            return sdk.float_to_ptr(0.0)
+        end
+        local hs = thread.get_hook_storage()
+        local a = hs and hs.dpc_npa
+        if not a then return rv end
+        hs.dpc_npa = nil
+        if R.npl_ui_hide[a] and R.npl_set_any() then return sdk.float_to_ptr(0.0) end
+        return rv
     end)
 end
 pcall(R.npl_alpha_hook)

@@ -97,7 +97,7 @@ local function apply_native_hud_skills(enable)
 
     S.in_internal_query = true
 
-    if enable and cfg.native_hud_skill_hook and state.pawn_chara and state.pawn_human then
+    if enable and (cfg.native_hud_skill_hook or (R.palette_to_p1 and R.palette_to_p1())) and state.pawn_chara and state.pawn_human then
         if not state.orig_keyguide and state.arisen_chara and state.arisen_human then
             local cur = kg:get_field("PlChara")
             if cur and addr_of(cur) == addr_of(state.arisen_chara) then
@@ -216,22 +216,49 @@ local function apply_native_hud_gauges(enable)
     end
 end
 
+-- the palette the game draws (GuiManager.KeyGuide, an app.ui010201: what apply_native_hud_skills points)
+local function keyguide()
+    local gm = sdk.get_managed_singleton("app.GuiManager")
+    return gm and gm:get_field("KeyGuide") or nil
+end
+
 -- Re-assert every 0.5 s: menus, area loads and the game's own setupPlChara calls rebind to the Arisen.
 local function maintain_native_hud()
     local now = os.clock()
     if now < state.next_hud_check_t then return end
     state.next_hud_check_t = now + 0.5
-    if cfg.native_hud_gauges then
+    -- dev45 (reported, split screen: L1 of player 2 on the Arisen switched player 1's D-pad to the curatives, and player 1's own L1 did not). ui020401.onUpdate (0x659b0) shows the item side of the cross from PlChara's input
+    -- (+0x2b0 -> ButtonOnFlags +0x70); co-op turns native_hud_gauges off, so the cross, the HP / stamina gauge and the
+    -- minimap stayed the Arisen's. While player 2 plays the Arisen and player 1 a pawn, player 1's pane's widgets are
+    -- player 1's pawn's (switch coop_hud_p1); given back to the Arisen when that ends.
+
+    local p1hud = cfg.coop_hud_p1 ~= false and state.active and state.pawn_chara ~= nil and state.pawn_human ~= nil
+        and R.arisen_played_by_p2 ~= nil and R.arisen_played_by_p2()
+    if cfg.native_hud_gauges or p1hud then
         bind_hud_gauges(state.pawn_chara, state.pawn_human, false)
+        if p1hud then state.hud_p1_bound = true end
+    elseif state.hud_p1_bound and state.arisen_chara then
+        state.hud_p1_bound = nil
+        bind_hud_gauges(state.arisen_chara, state.arisen_human, true)
+        R.hud_givebacks = (R.hud_givebacks or 0) + 1
     end
-    if cfg.native_hud_skill_hook and state.pawn_chara then
-        local kg = get_hud_widget("app.ui010201")
+    -- dev33: not while player 2 plays the Arisen (the game rebinds the palette to him; re-pointing it at player 1's
+    -- pawn made the palette flicker between their skills when player 2 held L1)
+    -- dev35: and in co-op while player 2 plays the Arisen, the palette is player 1's pawn's (R.palette_to_p1)
+    local p1pal = R.palette_to_p1 and R.palette_to_p1()
+    if (cfg.native_hud_skill_hook and state.pawn_chara and not (R.arisen_played_by_p2 and R.arisen_played_by_p2() and cfg.hud_redirect_p2_arisen ~= true)) or p1pal then
+        local kg = p1pal and keyguide() or get_hud_widget("app.ui010201")
         if kg and addr_of(field(kg, "PlChara")) ~= addr_of(state.pawn_chara) then
             pcall(apply_native_hud_skills, true)
             R.hud_repoints = (R.hud_repoints or 0) + 1
         elseif kg then
             R.dash_slots_put(kg)
         end
+    elseif state.orig_keyguide and not cfg.native_hud_skill_hook then
+        -- dev35: the palette was player 1's pawn's and that no longer applies (player 1 took the Arisen, or the switch
+        -- went off): give it back to the Arisen
+        pcall(apply_native_hud_skills, false)
+        R.hud_givebacks = (R.hud_givebacks or 0) + 1
     end
 end
 

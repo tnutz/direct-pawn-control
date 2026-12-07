@@ -1,0 +1,83 @@
+{
+ "id": "release-check-179-3",
+ "title": "0.9.179: player 2's chants aim in his own view; the Arisen keeps only the game's rings",
+ "intro": "About 10 min. Two people, two controllers, a Mage or Sorcerer pawn. Goblins appear only when you press End at step 2. The plan switches split screen itself and puts it back.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev32",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_release-check-179-3.json",
+  "show": [
+   "ver",
+   "split",
+   "who",
+   "aim",
+   "rings"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local S=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(S and S.version)",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; local w=S.swap or {}; return (S.active and 'SPLIT' or 'one view')..' | view swaps '..tostring(w.n)..' restored '..tostring(w.restores)..' missed '..tostring(w.missed or 0)..' (on '..tostring(S.cfg.proc_view_swap)..')'",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..')'",
+   "aim": "local R=_G.DPC_dbg.R; local S=_G.DPC_SplitScreen; local t={}; for pn,ch in pairs(R.players()) do local ok,s=pcall(function() local ts=ch:get_field('<EachTempStatus>k__BackingField'); local chant=((ts:get_field('PrevData') or 0)>>37)&1; local a=ch:get_field('<AimCharacter>k__BackingField'); local an=a and a:call('get_GameObject'):call('get_Name') or '-'; local tu=S and S.fn and S.fn.turn_for(ch); local va=S and S.main_angle and math.deg(S.main_angle+(tu or 0)); return string.format('P%d chant %d aim %s front %.0f view %s', pn, chant, an, ch:call('get_TargetFrontAngleDeg'), va and string.format('%.0f', va) or '-') end); t[#t+1]=ok and s or ('P'..pn..' ?') end; return table.concat(t,' | ')",
+   "rings": "local R=_G.DPC_dbg.R; local l=(R.cs and R.cs.last) or {}; local t={}; for _,e in ipairs(l) do t[#t+1]='player '..e.pn end; return 'DPC spell rings: '..(#t>0 and table.concat(t,', ') or 'none')..(R.cs and R.cs.err and (' ERR '..R.cs.err) or '')"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if REL_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then REL_SPLIT = S.cfg.enabled; S.cfg.enabled = true end end",
+   "text": "1/8 SETUP (about 10 min, two people, two controllers, a Mage or Sorcerer pawn; the Arisen a Mage or Sorcerer too if you can). Reset scripts first: 'ver' must say 0.9.179-dev32 / split 0.2.1-dev3. The plan turns split screen ON now, OFF for one step later, and back to how you had it at the end. Start co-op with player 1 on the Arisen and player 2 on the Mage/Sorcerer pawn ('who'). No enemies yet. End."
+  },
+  {
+   "wait": true,
+   "text": "2/8 ENEMIES NEXT: stand somewhere open. When you press End, three still, unkillable goblins appear about 10 m ahead of player 1. End when ready."
+  },
+  {
+   "wait": true,
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "3/8 CHANTS, A (P1 Arisen, P2 pawn). Player 2 turns HIS view away from where player 1 looks, then chants at a goblin he can see. (a) When the chant starts, his body does NOT snap toward player 1's camera? (b) While he chants, player 1 swings his right stick round and round: player 2 does NOT spin? (c) Player 2 gets a ring in his colour on his target in his view ('rings' says player 2). (d) Player 1 chants with the Arisen: the game's own rings only, no extra white/coloured DPC ring on him. End."
+  },
+  {
+   "wait": true,
+   "text": "4/8 CHANTS, B: player 1 takes a pawn, player 2 takes the Arisen ('who'). Player 2 turns his view away from player 1's and chants (Arisen spells): (a) no snap toward player 1's camera at the start, (b) player 1 swings his camera: player 2 does NOT spin, (c) the Arisen shows the GAME's rings in player 2's view and NO DPC ring ('rings' must not list player 2), (d) any gold ring on the ground lies ahead of player 2 in HIS view, never where player 1 looks. End."
+  },
+  {
+   "wait": true,
+   "text": "5/8 PLAYER 1 STILL RIGHT (B): player 1 chants or uses skills on his pawn: his skills work, his chant aims where HE looks, and his ring is in his view. While he does, player 2 swings his camera: player 1 is not turned. End."
+  },
+  {
+   "wait": true,
+   "text": "6/8 CHANTS, C: player 2 takes the Mage/Sorcerer pawn again (both on pawns). Repeat 3 (a)-(c) for player 2: no snap, no spin with player 1's camera, his ring in his view. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "local S=_G.DPC_SplitScreen; if S and not REL_SHARED then REL_SHARED = true; S.cfg.enabled = false end",
+   "text": "7/8 SHARED SCREEN (the plan turned split off): any arrangement. Player 2 chants: aims as before on the shared camera, rings as before? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not REL_DONE then REL_DONE = true; local S=_G.DPC_SplitScreen; if S and REL_SPLIT ~= nil then S.cfg.enabled = REL_SPLIT; S.save() end end",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "8/8 DONE: split screen is back to how you had it, goblins removed. Tell Claude which steps were not right (step number + letter + what you saw). If 3/4/6 still spin: Split Screen's window has 'Players 2+'s lock-on and spell aim use their own view' to switch the new part off. End."
+  }
+ ]
+}

@@ -87,7 +87,7 @@ function R.hud_hidden()
         R.rift = rs ~= nil and rs ~= 0 and rs ~= 15
         R.rift_state = rs
         if R.rift then hide = true; return end
-        if coop.active then
+        if coop.active or (R.cp and R.cp.on) then -- dev102: every co-op arrangement (cutscenes / talk hide the overlays)
             local cm = sdk.get_managed_singleton("app.CameraManager")
             local mc = cm and cm:call("getMainCameraController", 0)
             -- 0.9.172-dev26: the climbing camera (control type 6) too, like the bow aim (7): the target markers and
@@ -283,9 +283,15 @@ re.on_frame(function()
             end
         end)
     end
-    if cfg.coop_aim and coop.active then
+    -- dev102 (rule 6a): the target dots were only drawn in classic co-op; R.ta_draw handles both-on-pawns (dev93) but
+    -- this caller never let it run there: reported as no target rings with both players on pawns
+    if cfg.coop_aim and (coop.active or (R.pawns_mode and R.pawns_mode())) then
         local okd, errd = pcall(R.ta_draw, hh)
         if not okd then R.ta_dbg = "aim error: " .. tostring(errd) end
+    end
+    if (coop.active or (R.cp and R.cp.on)) and cfg.coop_spell_rings ~= false and R.cs_draw then -- 0.9.179-dev31
+        local okc, errc = pcall(R.cs_draw, hh)
+        if not okc then R.cs.err = tostring(errc) end
     end
     if R.ping and R.ping.pos then
         pcall(function()
@@ -341,7 +347,11 @@ re.on_frame(function()
         local pn = (coop.active and not (R.cp and R.cp.on and R.cp.arisen_side == 2)) and 2 or 1
         local okc, pcol = pcall(R.player_abgr, pn)
         local btn = "[Interact]"
-        if pn == 2 or not (R.p1_on_kb and R.p1_on_kb() and not coop.active) then
+        -- 0.9.179-dev139 (reported: the main pawn on keyboard and mouse showed a controller button to loot): player 1 on keyboard
+        -- and mouse (on a pawn in co-op too, where the old test took coop.active for "on a pad") gets his key
+        local p1kb = pn == 1 and R.p1_kb_now and R.p1_kb_now()
+        if p1kb then btn = "[" .. tostring(R.kb_key and R.kb_key("Interact") or "F") .. "]" end
+        if not p1kb and (pn == 2 or not (R.p1_on_kb and R.p1_on_kb() and not coop.active)) then
             local t = R.btn_text(R.bind_mask("Interact"))
             if t then
                 local okl, gl = pcall(R.pad_label, "[" .. t .. "]", pn == 2 and R.dev_style(R.tp.p2) or R.pad_style())
@@ -424,6 +434,8 @@ re.on_frame(function()
         imgui.end_window()
         return
     end
+    -- 0.9.179: crash notes; after a probable crash its three answers come first (only while crash notes are on)
+    if cfg.crash_notes and R.notes then pcall(R.notes.draw_settings, R.notes) end
     -- v0.9.124: a key of the mod that the game also uses (after a remap in the game's options)
     do
         local okc, cl = pcall(R.key_clashes)
@@ -722,7 +734,7 @@ re.on_frame(function()
         if chg then save_cfg() end
         cb("Aiming for every player (R3 keeps a target, a quick right-stick flick moves to the next)", "coop_aim")
         if cfg.coop_aim then
-            cb("   Player 1: R3 (middle mouse) keeps the enemy nearest the screen centre", "coop_aim_p1")
+            cb("   Player 1: R3 (Alt tap on keyboard) keeps the enemy nearest the screen centre", "coop_aim_p1")
             if cfg.coop_aim_p1 then
                 cb("      and the Arisen's attacks aim at it while he fights", "coop_aim_p1_assist")
                 cb("      player 1's flicks move it too (two controllers)", "coop_aim_p1_flick")
@@ -834,6 +846,9 @@ re.on_frame(function()
             enqueue_game_thread("UI toggle native_hud_skill_hook", function() apply_native_hud_skills(cfg.native_hud_skill_hook) end)
         end
         cb("Red low-health screen edge follows the pawn you control", "possess_danger_pawn")
+        cb("A played Mage / Sorcerer turns with the camera while his spell fires (as the Arisen)", "pawn_spell_turn")
+        cb("   ... and through the chant, from the press", "pawn_chant_turn")
+        cb("   ... and cut the chant's opening turn short once he faces the camera", "pawn_chant_cut")
         cb("Show the Arisen's health and stamina while you play a pawn", "arisen_bars")
         if cfg.arisen_bars then cb("   over his head (off: at the bottom of the screen)", "arisen_bars_overhead") end
         cb("Warn when someone in the party is down (while you play a pawn or in co-op)", "down_alert")
@@ -982,6 +997,9 @@ re.on_frame(function()
         imgui.tree_pop()
     end
     imgui.separator()
+    -- 0.9.179: crash notes (off by default). On: after a session that probably crashed, the answers sit at the top
+    -- of this window; "Stop asking" / the checkbox under it turn the notice off.
+    cb("Crash notes for bug reports (writes what DPC was doing into REFramework's log)", "crash_notes")
     cb("Show advanced, test and legacy options", "show_legacy")
     if cfg.show_legacy then
     if imgui.tree_node("Advanced and legacy switches") then
@@ -1022,6 +1040,17 @@ re.on_frame(function()
         do
             local okc, v = imgui.checkbox("Player 2 changes target only with a quick flick (off: any push past 70 %)", cfg.coop_aim_flick ~= "quick")
             if okc then cfg.coop_aim_flick = v and "deliberate" or "quick"; save_cfg() end
+        end
+        -- dev128
+        cb("Hide a bow user's ring while he holds aim", "coop_aim_hide_aiming")
+        -- dev114
+        cb("A flick held out turns the camera after a moment", "coop_flick_cam_takeover")
+        if cfg.coop_flick_cam_takeover ~= false then
+            local cd, ce
+            cd, cfg.coop_flick_cam_delay = imgui.slider_float("   Camera takes over after (s)", cfg.coop_flick_cam_delay or 0.2, 0.05, 1.0, "%.2f")
+            if cd then save_cfg() end
+            ce, cfg.coop_flick_cam_ease = imgui.slider_float("   Camera eases in over (s)", cfg.coop_flick_cam_ease or 0.6, 0.0, 2.0, "%.1f")
+            if ce then save_cfg() end
         end
         if cfg.coop_two_pads then
             local c1, v1 = imgui.combo("The Arisen's buttons (two controllers)", cfg.coop_two_pads_buttons or 1,
@@ -1134,6 +1163,28 @@ re.on_frame(function()
         chg, brain.solo = imgui.checkbox("Brain drives the Arisen with nothing possessed (your input is ignored!)", brain.solo)
         chg, cfg.arisen_brain_telemetry = imgui.checkbox("Brain telemetry -> data/DPC_arisen_brain.json", cfg.arisen_brain_telemetry)
         if chg then save_cfg() end
+        chg, cfg.arisen_brain_body_size = imgui.checkbox("Brain: ranges and facing account for big bodies (griffins, cyclopes)", cfg.arisen_brain_body_size ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_parts = imgui.checkbox("Brain: aim at a big monster's nearest part (head, wing...), not its centre", cfg.arisen_brain_parts ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_pawn_parts = imgui.checkbox("Brain: prefer the part the AI pawns are attacking", cfg.arisen_brain_pawn_parts ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_part_score = imgui.checkbox("Brain: score body parts for his own skills", cfg.arisen_brain_part_score ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_wing_fire = imgui.checkbox("Brain: set a flying monster's wings alight (fire)", cfg.arisen_brain_wing_fire ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_skill_clear = imgui.checkbox("Brain: casters finish the bolt before a skill", cfg.arisen_brain_skill_clear ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_ground_body = imgui.checkbox("Brain: ground spells aim at the body", cfg.arisen_brain_ground_body ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_cast_lock = imgui.checkbox("Brain: keep the lock-on while casting", cfg.arisen_brain_cast_lock ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_skill_retry = imgui.checkbox("Brain: press a spell again if it didn't start", cfg.arisen_brain_skill_retry ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_skill_fit = imgui.checkbox("Brain: skip spells that can't land (reach, flying)", cfg.arisen_brain_skill_fit ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_spell_approach = imgui.checkbox("Brain: walk in for short-reach spells", cfg.arisen_brain_spell_approach ~= false)
+        if chg then save_cfg() end
         imgui.same_line()
         chg, cfg.debug_input = imgui.checkbox("Input log", cfg.debug_input)
         if chg then save_cfg() end
@@ -1193,7 +1244,27 @@ re.on_frame(function()
         if chg then save_cfg() end
 
         imgui.separator()
+        imgui.text("Played pawns (solo and co-op)")
+        chg, cfg.hud_wake_any_player = imgui.checkbox("Any played character keeps the HUD from fading", cfg.hud_wake_any_player ~= false)
+        if chg then save_cfg() end
+        chg, cfg.pawn_sprint_stamina = imgui.checkbox("A possessed pawn pays stamina for sprinting, like the Arisen", cfg.pawn_sprint_stamina ~= false)
+        if chg then save_cfg() end
+        chg, cfg.pawn_stamina_as_arisen = imgui.checkbox("A possessed pawn's stamina costs (sprint, jump, skills) follow the Arisen's rules", cfg.pawn_stamina_as_arisen ~= false)
+        if chg then save_cfg() end
+        chg, cfg.pawn_dash_jump = imgui.checkbox("A possessed pawn's sprint-jump is the Arisen's flying leap", cfg.pawn_dash_jump ~= false)
+        if chg then save_cfg() end
+        imgui.separator()
         imgui.text("Couch co-op")
+        chg, cfg.coop_hud_p1 = imgui.checkbox("Player 1's gauge, item cross and minimap are his pawn's when player 2 plays the Arisen", cfg.coop_hud_p1 ~= false)
+        if chg then save_cfg(); state.next_hud_check_t = 0 end
+        chg, cfg.coop_palette_p1 = imgui.checkbox("The game's skill palette is player 1's pawn's when player 2 plays the Arisen", cfg.coop_palette_p1 ~= false)
+        if chg then save_cfg(); state.next_hud_check_t = 0 end
+        chg, cfg.coop_kbm_p1 = imgui.checkbox("Keyboard and mouse are player 1's when player 2 plays the Arisen", cfg.coop_kbm_p1 ~= false)
+        if chg then save_cfg() end
+        if R.kbp1 then
+            imgui.text(string.format("   %s; keys kept off the Arisen %d, his stick put back %d%s", R.kbp1.on and "on now" or "not in use now",
+                R.kbp1.cut or 0, R.kbp1.n or 0, R.kbp1_hooked and "" or " (hook missing)"))
+        end
         chg, cfg.coop_zero_pad_for_arisen = imgui.checkbox("Arisen ignores the controller's buttons (processButton)", cfg.coop_zero_pad_for_arisen)
         if chg then save_cfg() end
         chg, cfg.coop_block_p2_stick = imgui.checkbox("Player 2's left stick doesn't move the Arisen", cfg.coop_block_p2_stick)

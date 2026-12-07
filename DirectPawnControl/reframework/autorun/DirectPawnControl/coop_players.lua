@@ -43,8 +43,16 @@ end
 R.cp_release_check = function() -- once a frame (R.cp_tick)
     local c = R.cp
     if not c.need_release then return end
+    -- dev131, R1 can stay held while L3 steps through the characters: every button on every
+    -- controller had to be let go before the next switch, so a held shoulder button blocked the next L3 click. Only the
+    -- combination's other buttons (L3 by default) and the stick clicks must be let go now; L1 / R1 / L2 / R2 may stay held.
+    local pv = S.coop_pad_values and S.coop_pad_values() or {}
+    local shoulders = (pv.LTrigTop or 0x100) | (pv.RTrigTop or 0x400) | (pv.LTrigBottom or 0x200) | (pv.RTrigBottom or 0x800)
+    local tm = R.take_mask and R.take_mask() or 0
+    local must = (tm & ~shoulders) | (pv.LStickPush or 0x1000) | (pv.RStickPush or 0x2000)
+    if cfg.coop_cycle_hold_shoulder == false then must = -1 end
     local any = false
-    for _, d in ipairs(R.tp_devs()) do if (R.tp_read(d).b or 0) ~= 0 then any = true end end
+    for _, d in ipairs(R.tp_devs()) do if ((R.tp_read(d).b or 0) & must) ~= 0 then any = true end end
     if not any then c.need_release = false end
 end
 R.s2_idx = function() return R.s2.active and R.s2.idx or nil end
@@ -58,7 +66,82 @@ R.cp_dev = function(n)
     if c.mode == "pawns" then return n == 1 and t.p1 or t.p2 end
     if n == (c.arisen_side or 1) then return t.p1 else return t.p2 end
 end
+-- 0.9.179-dev4: DPC Split Screen is on (its own setting; it ships with DPC) and has not halted
+R.split_wanted = function()
+    local ss = rawget(_G, "DPC_SplitScreen")
+    return (ss and type(ss.cfg) == "table" and ss.cfg.enabled == true and not ss.halted) and true or false
+end
 R.cp_label = function(n) return "P" .. tostring(n) end
+-- 0.9.179-dev6 (decided 2026-11-30: the keyboard and mouse are always player 1's, with or without the controller they were using). Player 1's controller (an address), or nil: keyboard and mouse
+-- only. One controller (c.kb): that controller is player 2's, unless co-op was started from the key while player 1
+-- was on it and nobody has claimed player 2 yet (R.tp.start_pad).
+
+R.p1_pad_addr = function()
+    local c, t = R.cp, R.tp
+    if c and c.on and not c.kb then
+        local d = R.cp_dev(1)
+        if type(d) == "number" and d ~= R.KB_ADDR then return d end
+        return nil
+    end
+    if t.start_pad and not t.p2 then return t.start_pad end
+    return nil
+end
+-- co-op is on and player 1 has no controller: every controller belongs to someone else
+R.p1_kb_only = function()
+    if not (coop.active or (R.cp and R.cp.on)) then return false end
+    return R.p1_pad_addr() == nil
+end
+-- player 1's character (the Arisen or a pawn), in co-op; nil outside co-op
+R.p1_chara = function()
+    local c = R.cp
+    if not (c and c.on and c.char) then return nil end
+    if c.char[1] == "arisen" then return state.arisen_chara end
+    if state.active and state.pawn_idx == c.char[1] then return state.pawn_chara end
+    return R.chara_of_idx and R.chara_of_idx(c.char[1]) or nil
+end
+-- F7 in co-op: move player 1's marker over the characters he could take (not his own, not player 2's or players
+-- 3+'s, not down); F6 takes the marked one (R.cp_pick_take)
+R.cp_pick_step = function(dir)
+    local c = R.cp
+    if not (c and c.on) then return end
+    if not cfg.coop_any then
+        R.note = { text = "Co-op: switching characters is off in the settings", t_end = os.clock() + 2.5 }
+        return
+    end
+    local list = {}
+    if c.char[1] ~= "arisen" and c.char[2] ~= "arisen" then list[#list + 1] = { v = "arisen", name = "the Arisen", chara = state.arisen_chara } end
+    for _, e in ipairs(get_party()) do
+        local held = false
+        for _, sl in pairs(R.np and R.np.slots or {}) do if sl.active and sl.idx == e.idx then held = true end end
+        if e.idx ~= c.char[1] and e.idx ~= c.char[2] and not held and R.cr_ok(e.chara) then
+            list[#list + 1] = { v = e.idx, name = e.name, chara = e.chara }
+        end
+    end
+    if #list == 0 then
+        R.note = { text = "P1: nobody else to take", t_end = os.clock() + 2.0 }
+        return
+    end
+    local cur = 0
+    local pk = R.cp.pick
+    if pk then for i, e in ipairs(list) do if e.v == pk.v then cur = i end end end
+    local i = ((cur - 1 + (dir or 1)) % #list) + 1
+    if cur == 0 then i = (dir or 1) < 0 and #list or 1 end
+    local e = list[i]
+    c.pick = { v = e.v, t = os.clock() }
+    c.picks = (c.picks or 0) + 1
+    R.ping = { chara = e.chara, name = e.name, t_end = os.clock() + 3.0 }
+    R.sel_label, R.sel_label_until = "P1: " .. tostring(e.name) .. " (F6 takes)", os.clock() + 4.0
+    R.cp_event("P1 marked " .. tostring(e.name))
+end
+-- the marked character, if still free and marked in the last 15 s (cleared once read)
+R.cp_pick_take = function()
+    local c = R.cp
+    local pk = c and c.pick
+    if c then c.pick = nil end
+    if not pk or os.clock() - (pk.t or 0) > 15.0 then return nil end
+    if pk.v == c.char[1] or pk.v == c.char[2] then return nil end
+    return pk.v
+end
 R.cp_pawn_label = function() -- the label over the classic co-op pawn's bars
     if R.cp.on and R.cp.mode == "classic" then return R.cp_label(R.cp.arisen_side == 2 and 1 or 2) end
     return "P2"
@@ -185,7 +268,7 @@ R.cp_next = function(n)
         if e.idx ~= c.char[other] and not np_held and R.cr_ok(e.chara) then round[#round + 1] = e.idx end
     end
     table.sort(round)
-    if c.char[other] ~= "arisen" and not (c.kb and n == 2) then round[#round + 1] = "arisen" end
+    if c.char[other] ~= "arisen" then round[#round + 1] = "arisen" end -- 0.9.179-dev6: player 2 too, on one controller
     local cur, pick = c.char[n], nil
     for i, v in ipairs(round) do
         if v == cur then pick = round[(i % #round) + 1]; break end
@@ -218,11 +301,12 @@ R.cp_apply = function(want, why)
             end
         end
     end
-    if not R.cp_two() then c.kb = true end
-    if c.kb and b == "arisen" then
-        R.note = { text = "P2 can take the Arisen only with two controllers", t_end = os.clock() + 3.0 }
-        return false
-    end
+    c.kb = not R.cp_two() -- 0.9.179-dev6: both ways (it only ever became true)
+    -- 0.9.179-dev6, player 2 may take the Arisen when player 1 has only keyboard and mouse: the one-controller refusal is gone. Player 2 on the Arisen with player 1 on keyboard and mouse always
+    -- goes the brain way (below): in "classic" player 1's pawn would read the game's input, and the game's active
+    -- controller is then player 2's.
+
+    local p1kb = R.p1_pad_addr() == nil
     local d1, d2 = R.cp_dev(1), R.cp_dev(2)
     R.cp_event(string.format("apply P1=%s P2=%s (%s)", tostring(a), tostring(b), tostring(why)))
     c.busy = true
@@ -230,15 +314,24 @@ R.cp_apply = function(want, why)
     local ok, err = pcall(function()
         c.ar2 = false
         R.ar2_src, R.ar2_view = nil, nil
-        if b == "arisen" and not c.kb and cfg.coop_any_p2_arisen ~= "classic" then
+        -- 0.9.179-dev4 (reported: starting co-op in split screen showed the Arisen in both views):
+        -- "classic" gives the Arisen player 2's controller AND the game's camera, which in split screen is player 1's
+        -- view, so both views followed the Arisen. With split screen on, player 2 on the Arisen always takes this path:
+        -- player 1 keeps the camera on his pawn, the Arisen is steered by player 2's own view (R.view_rot).
+        -- 0.9.179-dev26: split screen no longer forces this path (dev4 did; it brought back the brain path's bugs:
+        -- half-stick walk, player 1's sticks aiming player 2's spells). Player 2 on the Arisen is "classic" again in
+        -- split screen, as in the released 0.9.178; its camera in split screen is the open item.
+        if b == "arisen" and (p1kb or cfg.coop_any_p2_arisen ~= "classic") then
             -- 0.9.171: player 2 on the Arisen. Player 1 keeps the game's input and the camera, on his pawn (a normal
             -- possession); the Arisen runs on player 2's controller through the brain's input path (R.ar2_tick).
             if R.s2.active then R.s2_stop("co-op change") end
             if coop.active and state.active then release_possession("co-op change") end
             coop.active = false
-            R.tp.p1, R.tp.p2, R.tp.swapped = d1, d2, false
-            R.tp.p1v, R.tp.p2v, R.tp.p1_prevb = nil, nil, nil
-            pcall(json.dump_file, "DPC_two_pads.json", { p1 = R.tp.p1, p2 = R.tp.p2 })
+            if not c.kb then -- one controller: no pair to record (cp_dev answers "kb" / "pad")
+                R.tp.p1, R.tp.p2, R.tp.swapped = d1, d2, false
+                R.tp.p1v, R.tp.p2v, R.tp.p1_prevb = nil, nil, nil
+                pcall(json.dump_file, "DPC_two_pads.json", { p1 = R.tp.p1, p2 = R.tp.p2 })
+            end
             c.mode, c.arisen_side, c.ar2 = "pawns", 2, true
             c.ar2_take_prev, c.ar2_leave_t, c.ar2_latch = nil, nil, {}
             if not (state.active and state.pawn_idx == a) then start_possession(a) end
@@ -307,7 +400,7 @@ R.cp_apply = function(want, why)
     pcall(R.cp_names)
     -- the buttons that made this change may still be held, now on another role's input: no combination counts
     -- until they are let go (and not for 0.75 s at all)
-    c.quiet_until = os.clock() + 0.75
+    c.quiet_until = os.clock() + (cfg.coop_cycle_hold_shoulder == false and 0.75 or 0.3) -- dev131: 0.3 s (was 0.75)
     c.need_release = true
     local function nm(ch) return R.cp_char_name(ch) end
     R.note = { text = string.format("P1: %s   P2: %s", nm(c.char[1]), nm(c.char[2])), t_end = os.clock() + 4.0 }

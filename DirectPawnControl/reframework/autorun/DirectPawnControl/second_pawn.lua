@@ -28,6 +28,7 @@ R.s2_hook = function()
         R.s2_pre(s)
         local ok, err = pcall(s.pip.call, s.pip, "update")
         s.frames = s.frames + 1
+        if R.free_face then pcall(R.free_face, s.chara) end -- dev133
         if not ok then
             s.errors = s.errors + 1
             s.err = tostring(err)
@@ -197,50 +198,24 @@ R.s2_target = function(s)
     local now = os.clock()
     if now >= (s.tgt_next or 0) then
         s.tgt_next = now + 0.1
-        local px, _, pz = brain_pos(s.chara)
-        if not px then return end
-        local face = brain_facing(s.chara)
-        local r, cone = cfg.coop_target_range or 15.0, math.rad(cfg.coop_target_cone or 75.0)
+        local r = cfg.coop_target_range or 15.0
         if cfg.coop_target_game_ranges then
             local rc = R.lock_ranges(s.job)
             if rc and rc.base and rc.base > 0 then r = rc.base end
         end
-        local best, bs
-        local em = sdk.get_managed_singleton("app.EnemyManager")
-        local arr = em and call(em, "getAllEnemies")
-        local n = arr and call(arr, "get_Count") or 0
-        for i = 0, n - 1 do
-            local okg, e = pcall(function() return arr[i]:get_field("_Chara") end)
-            if okg and e and brain_alive(e) then
-                local ex, _, ez = brain_pos(e)
-                if ex then
-                    local d = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
-                    local off = math.abs(brain_angdiff(math.atan(ex - px, ez - pz), face))
-                    local keep = same_obj(e, s.tgt) and 0.7 or 1.0
-                    if d <= r and (off <= cone or d <= 5.0) then
-                        local score = d * (1.0 + off / math.pi * 2.0) * keep
-                        if not bs or score < bs then best, bs = e, score end
-                    end
-                end
+        -- dev135: the same pick as the main played pawn (R.tgt_pick), with this player's own kept target and part
+        -- picking: 0.9.172-dev36: a flicked target (s.pin) stays until R3 lets go or it dies; dev101: while this player
+        -- holds R3 to pick parts, the target stays
+        local ok = R.tgt_pick(s, s.chara, s.lock, r, function(best, bd, cands)
+            if s.pin then
+                if brain_alive(s.pin) then best = s.pin else s.pin = nil end
             end
-        end
-        -- 0.9.172-dev36: players 3+ keep a target with a flick (s.pin) until R3 lets go or it dies
-        if s.pin then
-            if brain_alive(s.pin) then best = s.pin else s.pin = nil end
-        end
-        if not same_obj(best, s.tgt) then
-            s.tgt, s.tgt_work = best, nil
-            if best then pcall(function() s.tgt_work = best:call("get_LockOnTarget"):call("get_work") end) end
-            if not best and s.tgt_set then pcall(s.lock.call, s.lock, "clearLockOn"); s.tgt_set = false end
-        end
-    end
-    if s.tgt_work then
-        local ok = pcall(function()
-            s.lock:call(SET_TARGET_SIG, s.tgt_work, false, false)
-            s.lock:call("setAimTargetInfoToCharacter")
+            if s.part_sd and s.part_sd.hold and s.tgt and brain_alive(s.tgt) then best = s.tgt end
+            return best, bd
         end)
-        if ok then s.tgt_set = true; s.tgt_sets = (s.tgt_sets or 0) + 1 else s.tgt_errs = (s.tgt_errs or 0) + 1 end
+        if ok == false then return end
     end
+    R.tgt_write(s, s.lock, s.chara, s.part_sd, nil)
 end
 
 -- poll_pad, in the both-pawns arrangement: player 2's controller goes to the second pawn, and the pad globals
@@ -252,6 +227,11 @@ R.cp_pad_route = function()
     if not R.cp.kb then
         local v2, v1 = R.tp.p2v, R.tp.p1v
         s.pad = v2 and { b = v2.b or 0, lx = v2.lx or 0.0, ly = v2.ly or 0.0, rx = v2.rx or 0.0, ry = v2.ry or 0.0 } or { b = 0, lx = 0.0, ly = 0.0 }
+        -- dev101: player 2's raw right stick for the shared camera (R.cam_turn), and his flicks / R3 / parts (R.np_aim,
+        -- as players 3+) when his pawn is a pawn (not in the ar2 Arisen arrangement, which has its own path)
+        s.pad_cam = v2 and { rx = v2.rx or 0.0, ry = v2.ry or 0.0 } or nil
+        s.player = s.player or 2
+        if s.active and not (R.cp and R.cp.ar2) and R.np_aim then pcall(R.np_aim, s, os.clock()) end
         if v1 then
             S.pad_buttons, S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = v1.b or 0, v1.lx or 0.0, v1.ly or 0.0, v1.rx or 0.0, v1.ry or 0.0
         else
@@ -259,6 +239,12 @@ R.cp_pad_route = function()
         end
     else
         s.pad = { b = S.pad_buttons or 0, lx = S.pad_stick_x or 0.0, ly = S.pad_stick_y or 0.0, rx = S.pad_stick_rx or 0.0, ry = S.pad_stick_ry or 0.0 }
+        -- dev118 (flick lab, live: player 1 on the keyboard, player 2 on the one controller): this branch never gave
+        -- player 2 his camera stick (s.pad_cam) or his flicks / R3 / parts (R.np_aim), so with player 1 on the
+        -- keyboard player 2's flicks did nothing at all. Same as the two-controller branch now.
+        s.pad_cam = { rx = S.pad_stick_rx or 0.0, ry = S.pad_stick_ry or 0.0 }
+        s.player = s.player or 2
+        if s.active and not (R.cp and R.cp.ar2) and R.np_aim then pcall(R.np_aim, s, os.clock()) end
         S.pad_buttons, S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = 0, 0.0, 0.0, 0.0, 0.0
     end
 end
@@ -416,7 +402,7 @@ R.s2_tick = function(s)
         dev_error("co-op " .. R.cp_label(pn) .. " input", on)
         on, ax, ay, mag = 0, 0.0, 0.0, 0.0
     end
-    if R.view_turn then ax, ay = R.view_rot(s.chara, ax, ay) end -- 1.3
+    if R.view_turn then ax, ay = R.view_rot(s.chara, ax, ay, (s.pip and not s.failed) and true or false) end -- 1.3
     local trg, rel = on & ~(s.prev_on or 0), (s.prev_on or 0) & ~on
     s.prev_on = on
     s.last_on, s.last_mag = on, mag
@@ -456,6 +442,7 @@ R.s2_drive = function(s)
     R.s2_pre(s)
     local ok, err = pcall(s.pip.call, s.pip, "update")
     s.frames = s.frames + 1
+    if R.free_face then pcall(R.free_face, s.chara) end -- dev133
     if not ok then
         s.errors = s.errors + 1
         s.err = tostring(err)

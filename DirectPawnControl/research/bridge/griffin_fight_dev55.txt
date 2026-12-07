@@ -1,0 +1,270 @@
+active=true brain=true battle=true mode=engage big=1.0
+fight=226
+0.3 skill 1 | ch253000_00@R_RearLeg_Ankle d=9.0 off=8 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.DrawWeapon
+0.8 engage | ch253000_00@R_RearLeg_Ankle d=8.9 off=8 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.NormalLocomotion | Locomotion.DrawWeapon
+1.3 engage | ch253000_00@R_RearLeg_Ankle d=8.9 off=7 los=false/false/false blk=false stick=0.00 moved=0.25 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+1.8 engage | ch253000_00@R_RearLeg_Ankle d=8.8 off=8 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+2.3 engage | ch253000_00@R_RearLeg_Ankle d=9.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.02 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+2.9 engage | ch253000_00@R_RearLeg_Ankle d=9.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+3.4 engage | ch253000_00@R_RearLeg_Ankle d=10.8 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+3.9 engage | ch253000_00@R_RearLeg_Ankle d=11.3 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+4.4 engage | ch253000_00@L_RearLeg_Ankle d=11.5 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+4.9 turn | ch253000_00@Head_0 d=10.1 off=18 los=false/false/false blk=false stick=0.15 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+5.4 engage | ch253000_00@Head_0 d=9.4 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+5.9 engage | ch253000_00@Head_0 d=9.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+6.4 engage | ch253000_00@Head_0 d=8.8 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+6.9 engage | ch253000_00@Head_0 d=10.2 off=2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+7.4 skill 2 | ch253000_00@L_Wing_Lower d=8.9 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+7.9 engage | ch253000_00@L_Wing_Lower d=7.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+8.4 engage | ch253000_00@L_Wing_Lower d=8.0 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+8.9 engage | ch253000_00@Head_0 d=7.7 off=6 los=false/false/false blk=false stick=0.00 moved=0.01 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+9.4 engage | ch253000_00@Head_0 d=7.5 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+9.9 engage | ch253000_00@Head_0 d=7.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+10.5 waiting (possession just started) | ch253000_00@R_Wing_Lower d=7.0 off=-2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+11.0 waiting (possession just started) | ch253000_00@R_Wing_Lower d=7.0 off=-2 los=false/false/false blk=false stick=0.00 moved=0.03 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+11.5 engage | ch253000_00@R_RearLeg_Ankle d=8.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.47 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+12.0 engage | ch253000_00@R_RearLeg_Ankle d=8.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.34 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+12.5 engage | ch253000_00@R_RearLeg_Ankle d=8.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+13.0 engage | ch253000_00@R_RearLeg_Ankle d=8.9 off=-0 los=false/false/false blk=false stick=0.00 moved=0.04 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+13.5 skill 3 | ch253000_00@R_RearLeg_Ankle d=9.2 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+14.0 engage | ch253000_00@R_RearLeg_Ankle d=9.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+14.5 engage | ch253000_00@R_RearLeg_Ankle d=9.4 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+15.0 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+15.5 engage | ch253000_00@R_RearLeg_Ankle d=10.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+16.0 engage | ch253000_00@R_RearLeg_Ankle d=10.2 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+16.5 engage | ch253000_00@R_RearLeg_Ankle d=10.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+17.1 engage | ch253000_00@R_RearLeg_Ankle d=10.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+17.6 engage | ch253000_00@L_RearLeg_Ankle d=10.0 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+18.1 engage | ch253000_00@R_Wing_Lower d=8.1 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+18.6 engage | ch253000_00@R_Wing_Lower d=8.1 off=-2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+19.1 engage | ch253000_00@Hip d=9.0 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+19.6 engage | ch253000_00@R_RearLeg_Ankle d=9.2 off=14 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+20.1 engage | ch253000_00@R_RearLeg_Ankle d=9.5 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+20.6 skill 4 | ch253000_00@R_RearLeg_Ankle d=10.4 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+21.1 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+21.6 engage | ch253000_00@R_RearLeg_Ankle d=10.6 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+22.1 engage | ch253000_00@L_RearLeg_Ankle d=9.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+22.6 engage | ch253000_00@R_RearLeg_Ankle d=9.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+23.1 engage | ch253000_00@R_RearLeg_Ankle d=9.5 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+23.6 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+24.1 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+24.7 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+25.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+25.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+26.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+26.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+27.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+27.7 skill 5 | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+28.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+28.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+29.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+29.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+30.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+30.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+31.2 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+31.7 engage | ch253000_00@R_RearLeg_Ankle d=9.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+32.2 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+32.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+33.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+33.7 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+34.2 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+34.7 skill 1 | ch253000_00@R_RearLeg_Ankle d=9.7 off=7 los=false/false/false blk=false stick=0.00 moved=0.00 | JobMagicUser.JobMagicUser_PrepareMagicTurn | JobMagicUser.JobMagic_CS01.JobMagicUser_PrepareFirestorm
+35.3 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=89 los=false/false/false blk=false stick=0.00 moved=0.08 | JobMagicUser.JobMagicUser_Concentrate | JobMagicUser.JobMagic_CS01.JobMagicUser_PrepareFirestorm
+35.8 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=89 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_ReadyFirestorm
+36.3 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=82 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+36.8 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=39 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+37.3 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=44 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+37.8 cast | ch253000_00@R_RearLeg_Ankle d=9.8 off=55 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+38.3 cast | ch253000_00@R_RearLeg_Ankle d=9.9 off=78 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+38.8 cast | ch253000_00@R_RearLeg_Ankle d=9.8 off=77 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+39.3 cast | ch253000_00@R_RearLeg_Ankle d=9.8 off=77 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+39.8 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=77 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_CastFirestorm
+40.3 cast | ch253000_00@R_RearLeg_Ankle d=9.8 off=77 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_EndFirestorm
+40.8 cast | ch253000_00@R_RearLeg_Ankle d=9.7 off=74 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS01.JobMagicUser_EndFirestorm
+41.3 turn | ch253000_00@R_RearLeg_Ankle d=9.9 off=54 los=false/false/false blk=false stick=0.15 moved=0.03 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+41.8 engage | ch253000_00@R_RearLeg_Ankle d=10.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.02 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+42.3 engage | ch253000_00@R_RearLeg_Ankle d=10.4 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+42.8 engage | ch253000_00@R_RearLeg_Ankle d=9.8 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+43.4 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+43.9 engage | ch253000_00@R_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+44.4 engage | ch253000_00@R_RearLeg_Ankle d=9.6 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+44.9 engage | ch253000_00@R_RearLeg_Ankle d=9.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+45.4 skill 2 | ch253000_00@R_RearLeg_Ankle d=9.6 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+45.9 engage | ch253000_00@R_RearLeg_Ankle d=9.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+46.4 engage | ch253000_00@R_RearLeg_Ankle d=9.5 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+46.9 engage | ch253000_00@L_RearLeg_Ankle d=9.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+47.4 engage | ch253000_00@L_RearLeg_Ankle d=9.2 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+47.9 engage | ch253000_00@R_RearLeg_Ankle d=8.8 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+48.4 engage | ch253000_00@L_RearLeg_Ankle d=9.4 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+48.9 engage | ch253000_00@R_RearLeg_Ankle d=9.1 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+49.4 engage | ch253000_00@R_RearLeg_Ankle d=8.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+49.9 engage | ch253000_00@Hip d=8.3 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+50.4 engage | ch253000_00@R_RearLeg_Ankle d=9.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+50.9 engage | ch253000_00@L_RearLeg_Ankle d=9.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+51.4 engage | ch253000_00@L_RearLeg_Ankle d=8.9 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+51.9 engage | ch253000_00@L_RearLeg_Ankle d=8.8 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+52.5 skill 3 | ch253000_00@L_RearLeg_Ankle d=9.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+53.0 engage | ch253000_00@R_RearLeg_Ankle d=9.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+53.5 engage | ch253000_00@L_RearLeg_Ankle d=10.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+54.0 engage | ch253000_00@L_RearLeg_Ankle d=11.0 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+54.5 engage | ch253000_00@Head_0 d=7.0 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+55.0 engage | ch253000_00@Head_0 d=6.9 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+55.5 engage | ch253000_00@Head_0 d=7.0 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+56.0 engage | ch253000_00@Head_0 d=7.9 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+56.5 engage | ch253000_00@Head_0 d=7.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+57.0 engage | ch253000_00@Head_0 d=6.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+57.5 engage | ch253000_00@Head_0 d=7.0 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+58.0 engage | ch253000_00@Head_0 d=8.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+58.6 engage | ch253000_00@L_Wing_Lower d=8.8 off=-2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+59.1 skill 4 | ch253000_00@Head_0 d=7.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+59.6 engage | ch253000_00@Head_0 d=8.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+60.1 engage | ch253000_00@Head_0 d=8.0 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+60.6 engage | ch253000_00@Head_0 d=7.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+61.1 engage | ch253000_00@Head_0 d=7.8 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+61.6 engage | ch253000_00@Head_0 d=8.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+62.1 engage | ch253000_00@Head_0 d=7.6 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+62.6 engage | ch253000_00@Head_0 d=8.4 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+63.1 engage | ch253000_00@L_Wing_Lower d=9.9 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+63.6 engage | ch253000_00@Head_0 d=11.9 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+64.1 engage | ch253000_00@L_FrontLeg_Ankle d=12.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+64.6 engage | ch253000_00@Head_0 d=8.6 off=2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+65.1 engage | ch253000_00@Head_0 d=8.6 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+65.6 engage | ch253000_00@Head_0 d=9.0 off=-2 los=false/false/false blk=false stick=0.00 moved=0.28 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+66.1 skill 5 | ch253000_00@Head_0 d=7.7 off=-8 los=false/false/false blk=false stick=0.00 moved=0.73 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+66.6 engage | ch253000_00@Head_0 d=7.2 off=-4 los=false/false/false blk=false stick=0.00 moved=0.21 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+67.1 engage | ch253000_00@Head_0 d=6.7 off=-12 los=false/false/false blk=false stick=0.00 moved=0.02 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+67.6 engage | ch253000_00@Head_0 d=6.2 off=-5 los=false/false/false blk=false stick=0.00 moved=0.05 | Damage.Damage_Root.DmgQuakeL | Locomotion.UpperBodyDefault
+68.1 engage | ch253000_00@Head_0 d=5.3 off=-0 los=false/false/false blk=false stick=0.00 moved=0.07 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+68.6 engage | ch253000_00@Head_0 d=5.2 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+69.1 engage | ch253000_00@Head_0 d=6.2 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+69.6 engage | ch253000_00@Head_0 d=6.3 off=-18 los=false/false/false blk=false stick=0.00 moved=0.35 | Damage.Damage_Root.DmgShrinkS | Locomotion.UpperBodyDefault
+70.2 engage | ch253000_00@Head_0 d=5.6 off=1 los=false/false/false blk=false stick=0.00 moved=0.52 | Damage.Damage_Root.DmgShrinkS | Locomotion.UpperBodyDefault
+70.7 engage | ch253000_00@Head_0 d=5.9 off=-13 los=false/false/false blk=false stick=0.00 moved=0.73 | Damage.Damage_Root.DmgShrinkM | Locomotion.UpperBodyDefault
+71.2 engage | ch253000_00@Head_0 d=6.7 off=-19 los=false/false/false blk=false stick=0.00 moved=0.43 | Damage.Damage_Root.DmgShrinkM | Locomotion.UpperBodyDefault
+71.7 engage | ch253000_00@Head_0 d=6.2 off=-17 los=false/false/false blk=false stick=0.00 moved=0.00 | Damage.Damage_Root.DmgShrinkM | Locomotion.UpperBodyDefault
+72.2 turn | ch253000_00@Head_0 d=8.0 off=-21 los=false/false/false blk=false stick=0.15 moved=0.08 | Damage.HumanStatusCondition_Root.StunLocomotion | Locomotion.UpperBodyDefault
+72.7 turn | ch253000_00@Head_0 d=9.7 off=-32 los=false/false/false blk=false stick=0.15 moved=0.06 | Damage.HumanStatusCondition_Root.StunLocomotion | Locomotion.UpperBodyDefault
+73.2 turn | ch253000_00@L_FrontLeg_Ankle d=11.4 off=-35 los=false/false/false blk=false stick=0.15 moved=0.05 | Damage.HumanStatusCondition_Root.StunLocomotion | Locomotion.UpperBodyDefault
+73.7 turn (step) | ch253000_00@L_FrontLeg_Ankle d=9.7 off=-34 los=false/false/false blk=false stick=1.00 moved=0.06 | Damage.HumanStatusCondition_Root.StunLocomotion | Locomotion.UpperBodyDefault
+74.2 skill 1 | ch253000_00@Head_0 d=7.9 off=-7 los=false/false/false blk=false stick=0.00 moved=0.67 | Damage.Damage_Root.DmgRagdollBlown | Locomotion.UpperBodyDefault
+74.7 engage | ch253000_00@Head_0 d=9.7 off=-9 los=false/false/false blk=false stick=0.00 moved=1.33 | Damage.Damage_Root.DmgRagdollBlown | Locomotion.UpperBodyDefault
+75.2 engage | ch253000_00@Head_0 d=10.5 off=-13 los=false/false/false blk=false stick=0.00 moved=1.25 | Damage.Damage_Root.DmgRagdollBlown | Locomotion.UpperBodyDefault
+75.8 turn | ch253000_00@Head_0 d=11.8 off=-17 los=false/false/false blk=false stick=0.15 moved=1.43 | Damage.Damage_Root.DmgRagdollBlown | Locomotion.UpperBodyDefault
+76.3 engage | ch253000_00@Head_0 d=12.5 off=-12 los=false/false/false blk=false stick=0.00 moved=1.27 | Damage.Damage_Root.DmgRagdollBlown | Locomotion.UpperBodyDefault
+76.8 engage | ch253000_00@Head_0 d=12.3 off=-3 los=false/false/false blk=false stick=0.00 moved=0.35 | Damage.Damage_Root.DmgStandup | Locomotion.UpperBodyDefault
+77.3 engage | ch253000_00@Head_0 d=11.8 off=-2 los=false/false/false blk=false stick=0.00 moved=0.12 | Damage.Damage_Root.DmgStandup | Locomotion.UpperBodyDefault
+77.8 engage | ch253000_00@Head_0 d=11.3 off=-4 los=false/false/false blk=false stick=0.00 moved=0.00 | Damage.Damage_Root.DmgStandup | Locomotion.UpperBodyDefault
+78.3 engage | ch253000_00@Head_0 d=11.6 off=-4 los=false/false/false blk=false stick=0.00 moved=0.00 | Damage.Damage_Root.DmgStandup | Locomotion.UpperBodyDefault
+78.8 engage | ch253000_00@Head_0 d=15.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+79.3 approach | ch253000_00@Head_0 d=23.6 off=1 los=false/false/false blk=false stick=1.00 moved=0.07 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+79.8 approach (unstick) | ch253000_00@Head_0 d=22.8 off=2 los=false/false/false blk=false stick=1.00 moved=0.69 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+80.3 approach (unstick) | ch253000_00@Head_0 d=21.8 off=4 los=false/false/false blk=false stick=1.00 moved=0.73 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+80.8 approach (unstick) | ch253000_00@Head_0 d=22.7 off=9 los=false/false/false blk=false stick=1.00 moved=0.73 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+81.3 approach | ch253000_00@Head_0 d=26.6 off=-0 los=false/false/false blk=false stick=1.00 moved=1.36 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+81.8 approach | ch253000_00@Head_0 d=28.5 off=-0 los=false/false/false blk=false stick=1.00 moved=2.42 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+82.3 approach | ch253000_00@Head_0 d=28.9 off=-0 los=false/false/false blk=false stick=1.00 moved=2.43 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+82.9 approach | ch253000_00@Head_0 d=25.9 off=-0 los=false/false/false blk=false stick=1.00 moved=2.48 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+83.4 approach | ch253000_00@Head_0 d=22.4 off=-0 los=false/false/false blk=false stick=1.00 moved=2.44 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+83.9 reposition | ch253000_00@Head_0 d=8.6 off=53 los=false/false/false blk=false stick=1.00 moved=2.09 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+84.4 backoff | ch253000_00@Head_0 d=3.3 off=-105 los=false/false/false blk=false stick=1.00 moved=1.02 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+84.9 reposition (unstick) | ch253000_00@Head_0 d=4.5 off=154 los=false/false/false blk=false stick=1.00 moved=0.38 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+85.4 skill 2 | ch253000_00@Head_0 d=5.4 off=1 los=false/false/false blk=false stick=0.00 moved=0.28 | JobMagicUser.JobMagicUser_PrepareMagicTurn | JobMagicUser.JobMagic_CS02.JobMagicUser_PrepareLevin
+85.9 cast | ch253000_00@Head_0 d=6.0 off=15 los=false/false/false blk=false stick=0.00 moved=0.01 | JobMagicUser.JobMagicUser_Concentrate | JobMagicUser.JobMagic_CS02.JobMagicUser_PrepareLevin
+86.4 cast | ch253000_00@Head_0 d=8.3 off=-11 los=false/false/false blk=false stick=0.00 moved=0.07 | JobMagicUser.JobMagicUser_Concentrate | JobMagicUser.JobMagic_CS02.JobMagicUser_PrepareLevin
+86.9 cast | ch253000_00@L_RearLeg_Ankle d=11.2 off=-31 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_ReadyLevin
+87.4 cast | ch253000_00@Head_0 d=12.1 off=-44 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_ReadyLevin
+87.9 cast | ch253000_00@L_Wing_Lower d=9.5 off=-15 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_CastLevin
+88.4 cast | ch253000_00@Head_0 d=10.9 off=-9 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_CastLevin
+88.9 cast | ch253000_00@Head_0 d=12.7 off=-22 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_CastLevin
+89.4 cast | ch253000_00@Head_0 d=17.0 off=-34 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_CastLevin
+90.0 cast | ch253000_00@Head_0 d=17.8 off=-36 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_EndLevin
+90.5 cast | ch253000_00@Head_0 d=15.4 off=-40 los=false/false/false blk=false stick=0.00 moved=0.01 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_EndLevin
+91.0 cast | ch253000_00@Head_0 d=6.5 off=-40 los=false/false/false blk=false stick=0.00 moved=0.05 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_EndLevin
+91.5 cast | ch253000_00@L_RearLeg_Ankle d=9.9 off=47 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | JobMagicUser.JobMagic_CS02.JobMagicUser_EndLevin
+92.0 turn | ch253000_00@L_RearLeg_Ankle d=15.5 off=45 los=false/false/false blk=false stick=0.15 moved=0.01 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+92.5 turn | ch253000_00@Head_0 d=13.8 off=15 los=false/false/false blk=false stick=0.15 moved=0.01 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+93.0 engage | ch253000_00@Head_0 d=12.4 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+93.5 engage | ch253000_00@Head_0 d=14.2 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+94.0 engage | ch253000_00@Head_0 d=13.7 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+94.5 engage | ch253000_00@Head_0 d=13.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+95.0 engage | ch253000_00@Head_0 d=13.4 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+95.5 engage | ch253000_00@Head_0 d=13.9 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+96.0 skill 3 | ch253000_00@Head_0 d=14.0 off=19 los=false/false/false blk=false stick=0.00 moved=0.00 | JobMagicUser.JobMagicUser_PrepareMagicTurn | Job06.Job06_Skill.Job06_CS03.Job06_PrepareMineVolt
+96.5 cast | ch253000_00@Head_0 d=13.5 off=25 los=false/false/false blk=false stick=0.00 moved=0.08 | JobMagicUser.JobMagicUser_Concentrate | Job06.Job06_Skill.Job06_CS03.Job06_PrepareMineVolt
+97.0 cast | ch253000_00@Head_0 d=13.5 off=29 los=false/false/false blk=false stick=0.00 moved=0.00 | JobMagicUser.JobMagicUser_Concentrate | Job06.Job06_Skill.Job06_CS03.Job06_PrepareMineVolt
+97.5 cast | ch253000_00@Head_0 d=13.4 off=29 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Skill.Job06_CS03.Job06_ReadyMineVolt
+98.0 cast | ch253000_00@Head_0 d=13.3 off=26 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Skill.Job06_CS03.Job06_ReadyMineVolt
+98.5 cast | ch253000_00@Head_0 d=15.1 off=28 los=false/false/false blk=false stick=0.00 moved=0.00 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+99.1 cast | ch253000_00@Head_0 d=17.7 off=33 los=false/false/false blk=false stick=0.00 moved=0.24 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+99.6 cast | ch253000_00@Head_0 d=22.5 off=42 los=false/false/false blk=false stick=0.00 moved=0.06 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+100.1 cast | ch253000_00@Head_0 d=25.8 off=45 los=false/false/false blk=false stick=0.00 moved=0.08 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+100.6 cast | ch253000_00@Head_0 d=29.6 off=49 los=false/false/false blk=false stick=0.00 moved=0.03 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+101.1 cast | ch253000_00@Head_0 d=31.6 off=49 los=false/false/false blk=false stick=0.00 moved=0.00 | Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt | Locomotion.UpperBodyDefault
+101.6 follow | - d=32.9 off=49 los=nil/nil/nil blk=false stick=1.00 moved=0.15 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+102.1 idle | - d=32.9 off=49 los=nil/nil/nil blk=false stick=0.00 moved=1.91 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+102.6 engage | ch253000_00@Head_0 d=12.6 off=-5 los=false/false/false blk=false stick=0.00 moved=1.27 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+103.1 engage | ch253000_00@R_FrontLeg_Ankle d=8.9 off=1 los=false/false/false blk=false stick=0.00 moved=0.19 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+103.6 engage | ch253000_00@R_RearLeg_Ankle d=9.9 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+104.1 engage | ch253000_00@L_Wing_Lower d=7.9 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+104.6 engage | ch253000_00@L_FrontLeg_Ankle d=8.7 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+105.1 engage | ch253000_00@Head_0 d=8.2 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+105.6 skill 4 | ch253000_00@Head_0 d=8.5 off=-2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+106.1 engage | ch253000_00@Head_0 d=8.6 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+106.7 engage | ch253000_00@Head_0 d=9.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+107.2 engage | ch253000_00@Head_0 d=8.3 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+107.7 engage | ch253000_00@Head_0 d=8.0 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+108.2 engage | ch253000_00@Head_0 d=8.0 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+108.7 engage | ch253000_00@Head_0 d=8.6 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+109.2 engage | ch253000_00@L_FrontLeg_Ankle d=8.1 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+109.7 engage | ch253000_00@Head_0 d=8.7 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+110.2 engage | ch253000_00@Head_0 d=8.1 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_PrepareBurstShot
+110.7 engage | ch253000_00@Head_0 d=7.5 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+111.2 engage | ch253000_00@Head_0 d=8.4 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+111.7 engage | ch253000_00@L_Wing_Lower d=11.4 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+112.2 engage | ch253000_00@L_FrontLeg_Ankle d=12.8 off=-0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+112.7 skill 5 | ch253000_00@L_FrontLeg_Ankle d=12.9 off=-1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+113.2 engage | ch253000_00@R_FrontLeg_Ankle d=13.6 off=0 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.Strafe | Job06.Job06_Normal.Job06_CastRapidShot
+113.7 engage | ch253000_00@Head_0 d=12.1 off=1 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+114.2 engage | ch253000_00@Head_0 d=12.2 off=2 los=false/false/false blk=false stick=0.00 moved=0.00 | Locomotion.NormalLocomotion | Locomotion.UpperBodyDefault
+EVENTS
+93936.33 skill slot 1 (id 24)
+93942.18 stuck while approach (moved 0.5 m) -> steer left 70 deg
+93946.03 no damage for 6s -> reposition left
+93947.02 aim point L_Wing_Lower (10 points)
+93947.21 stuck while reposition (moved 0.1 m) -> steer right 70 deg
+93947.32 aim point Head_0 (10 points)
+93947.76 skill slot 2 (id 25)
+93947.90 casting: JobMagicUser.JobMagic_CS02.JobMagicUser_PrepareLevin
+93949.06 casting: JobMagicUser.JobMagic_CS02.JobMagicUser_ReadyLevin
+93949.18 aim point L_RearLeg_Ankle (10 points)
+93949.48 aim point L_Wing_Lower (10 points)
+93949.79 aim point Head_0 (10 points)
+93950.06 casting: JobMagicUser.JobMagic_CS02.JobMagicUser_CastLevin
+93950.40 aim point L_Wing_Lower (10 points)
+93950.70 aim point Head_0 (10 points)
+93952.03 casting: JobMagicUser.JobMagic_CS02.JobMagicUser_EndLevin
+93953.78 aim point L_RearLeg_Ankle (10 points)
+93954.70 aim point L_Wing_Lower (10 points)
+93955.00 aim point Head_0 (10 points)
+93958.16 skill slot 3 (id 64)
+93958.27 casting: Job06.Job06_Skill.Job06_CS03.Job06_PrepareMineVolt
+93959.99 casting: Job06.Job06_Skill.Job06_CS03.Job06_ReadyMineVolt
+93961.00 casting: Job06.Job06_SkillAttack.Job06_CS03.Job06_CastMineVolt
+93961.75 aim point R_Wing_Lower (10 points)
+93962.06 aim point Head_0 (10 points)
+93964.80 target ch253000_00 27.3m
+93965.41 aim point R_FrontLeg_Ankle (10 points)
+93966.02 aim point R_RearLeg_Ankle (10 points)
+93966.33 aim point L_Wing_Lower (10 points)
+93966.95 aim point L_FrontLeg_Ankle (10 points)
+93967.25 aim point Head_0 (10 points)
+93967.88 skill slot 4 (id 62)
+93971.23 aim point L_FrontLeg_Ankle (10 points)
+93971.84 aim point Head_0 (10 points)
+93973.99 aim point L_Wing_Lower (10 points)
+93974.29 aim point L_FrontLeg_Ankle (10 points)
+93974.89 skill slot 5 (id 63)
+93975.52 aim point R_FrontLeg_Ankle (10 points)
+93975.82 aim point L_FrontLeg_Ankle (10 points)
+93976.13 aim point Head_0 (10 points)
+CLEANUP despawn=true saves_on=true

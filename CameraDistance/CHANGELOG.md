@@ -2,6 +2,16 @@
 
 One line per change, newest first.
 
+- 2.9.21-dev11 (2026-12-06): "pinned hard" judged against the distance asked
+- 2.9.21-dev10 (2026-12-06): the aim point gets out of trouble fast
+- 2.9.21-dev9 (2026-12-06): out of a buried aim point in 0.2 s (camera lab)
+- 2.9.21-dev8 (2026-12-06): the smarter co-op aim (aim search), tested on a fake camera world
+- 2.9.21-dev7 (2026-12-06): no pulsing against something just inside the co-op distance
+- 2.9.21-dev6 (2026-12-06): a post crossing the co-op view no longer snaps the camera in and out
+- 2.9.21-dev5 (2026-12-06): co-op aim point at the players' middle height, and out of whatever it is inside; the lift puts back what didn't help
+- 2.9.21-dev4 (2026-12-06): the lift no longer stops itself every other frame; knows the game's pitch limit
+- 2.9.21-dev3 (2026-12-05): co-op lift out of the ground; wider view as a fallback
+- 2.9.21-dev1 (2026-12-01): no crane in split screen
 - 2.9.20 (2026-11-26): released with Direct Pawn Control 0.9.177
 - 2.9.20-dev4 (2026-11-25): presets for other mods
 - 2.9.20-dev1 (2026-11-24): lens vignette on ultrawide screens

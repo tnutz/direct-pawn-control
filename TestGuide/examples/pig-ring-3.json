@@ -1,0 +1,47 @@
+{
+ "id": "pig-ring-3",
+ "title": "0.9.179-dev127: one unkillable pig, step by step. Does the game aim at it, and does the ring show it",
+ "intro": "Your own pace: each step waits for End. Jobs: 2 = Archer, 3 = Mage, 6 = Sorcerer, 8 = Magick Archer. 'rings' shows, for each played character, what the game aims his attacks at and where his ring is.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev126",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 10,
+  "out": "test_guide/result_pig-ring-3.json",
+  "show": [
+   "who",
+   "rings"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local aj; pcall(function() aj=S.state.arisen_chara:call('get_Human'):call('get_JobContext'):get_field('CurrentJob') end); return 'mode '..tostring(R.cp and R.cp.mode)..', Arisen played by P'..tostring(R.cp and R.cp.arisen_side)..' (job '..tostring(aj)..'), pawn '..nm(S.state.pawn_chara)..' (job '..tostring(S.state.pawn_job)..')'",
+   "rings": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local st=S.state; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local function lk(c) local ok,v=pcall(function() local t=c:call('get_Target'); return t and t:call('get_Character') end); return ok and nm(v) or '-' end; local s2=R.s2 or {}; return 'ARISEN: game aims at '..lk(st.arisen_lockon_ctrl)..', ring '..nm(R.art_target and R.art_target())..' | PAWN: game aims at '..lk(S.native.lock)..', ring '..nm(S.coop.tgt)..(s2.active and (' | P2 PAWN: game aims at '..lk(s2.lock)..', ring '..nm(s2.tgt)) or '')"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/5 SETUP. Co-op on, any arrangement. Face open ground. End: an unkillable, still pig appears 10 m in front of the ARISEN."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PIG3A then PIG3A = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {cid='ch299031_A_00',count=1,dist=10,angle=0,still=true,tough=true}) end",
+   "text": "2/5 ARISEN. Whoever plays the Arisen faces the pig and attacks it (magick bolt / arrows) several times. Watch: do the shots curve onto the pig? 'ARISEN: game aims at' and 'ring': do they name the pig (ch299031)? Take your time. End when done."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PIG3B then PIG3B = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {cid='ch299031_A_00',count=1,dist=10,angle=0,still=true,tough=true,around='pawn'}) end",
+   "text": "3/5 PAWN. The pig is now 10 m in front of the played PAWN. Whoever plays the pawn attacks it several times. Same watch: shots curve? 'PAWN: game aims at' / 'ring' name the pig? End when done."
+  },
+  {
+   "wait": true,
+   "text": "4/5 Anything else: try aiming (hold the aim button) at the pig with either player, and note what 'rings' shows. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PIG3D then PIG3D = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "5/5 DONE. Pig gone. Tell Claude for each player: did the shots curve onto the pig, and did his ring show it. End."
+  }
+ ]
+}

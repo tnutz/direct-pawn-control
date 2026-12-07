@@ -1,0 +1,74 @@
+{
+ "id": "spell-retarget-4",
+ "title": "Moving the spell ring while chanting: record + fix (dev16)",
+ "intro": "About 5 min. Your Sorcerer Arisen and a caster pawn (the Mage pawn or the Sorcerer pawn). Co-op off. Spawns three still goblins, removes them at the end. The fix switch is not saved.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev16",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-retarget-4.json",
+  "show": [
+   "ver",
+   "who",
+   "tgt",
+   "types"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local st=_G.DPC_dbg.state; return st.active and ('pawn '..tostring(st.pawn_name)..' job '..tostring(st.pawn_job)) or 'Arisen'",
+   "types": "local R=_G.DPC_dbg.R; local t=R.sr_rt; if not t then return '-' end; local p={}; for k,v in pairs(t.seen) do p[#p+1]=k..'='..v end; table.sort(p); return 'types '..table.concat(p,' ')..' | calls '..tostring(t.calls)..' errs '..tostring(t.errs)..' '..tostring(t.err)..' | forced '..t.forced..' | fix '..tostring(_G.DPC_dbg.cfg.pawn_spell_retarget)",
+   "tgt": "local ok,v=pcall(function() local cm=sdk.get_managed_singleton('app.CharacterManager'); local ar=cm:call('get_ManualPlayer'); local pl=ar:call('get_GameObject'):call('getComponent(System.Type)', sdk.typeof('app.Player')); local t=pl:get_field('<LockOnCtrl>k__BackingField'):call('get_Target'); return t and string.format('%X', t:get_address() & 0xFFFFFF) or 'none' end); return ok and v or 'read failed'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_retarget = false",
+   "cmds": [
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/5 SETUP: restart the game first (needs 0.9.179-dev16). Save. You are the Arisen. Three still, unkillable goblins appear. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_retarget = false",
+   "text": "2/5 ARISEN: chant a spell and MOVE THE RING to another goblin while chanting, then let it fire. Twice. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_retarget = false",
+   "text": "3/5 Take over your caster pawn. Chant and try to move the ring to another goblin (fix OFF: expected stuck). Twice. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_retarget = true",
+   "text": "4/5 FIX ON: same with the pawn. Does the ring move between goblins now, like the Arisen's? Does the spell fire where the ring is? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_retarget = false",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "5/5 Fix off again, goblins removed. Tell Claude what you saw in step 4. End."
+  }
+ ]
+}

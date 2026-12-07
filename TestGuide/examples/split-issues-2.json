@@ -1,0 +1,48 @@
+{
+ "id": "split-issues-2",
+ "title": "Split screen: the gold ring when the Arisen chants, subtitle bleed, camera dip",
+ "intro": "About 5 min, two people, the Arisen a Sorcerer or Mage. Records the Arisen's aim point, the game's on-screen panels and the camera.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev32",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_split-issues-2.json",
+  "show": [
+   "ver",
+   "who",
+   "aim"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local S=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(S and S.version)",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..')'",
+   "int": "local S=require('DirectPawnControl/shared'); local st=S.state; local im=sdk.get_managed_singleton('app.InteractManager'); local inp=st.arisen_input; local F=S.ACTION_FLAGS.Interact or 0; local on=inp and ((inp:get_field('ButtonOnFlags') or 0) & F) ~= 0; local tr=inp and ((inp:get_field('ButtonTriggerFlags') or 0) & F) ~= 0; local n=im:get_field('InteractivesForPlayer'):call('get_Count'); local hp=im:get_field('HighestPriorityObjectForPlayer'); local busy=im:call('isInteracting(app.Character)', st.arisen_chara); return string.format('Arisen interact held %s new %s | near %d best %s | enabled %s busy %s', tostring(on), tostring(tr), n, hp and 'yes' or 'no', tostring(im:call('isEnablePlayerInteract')), tostring(busy))",
+   "gui": "local G=_G.SIG or {}; _G.SIG=G; if os.clock() - (G.t or 0) > 0.4 then G.t=os.clock(); local scene=sdk.call_native_func(sdk.get_native_singleton('via.SceneManager'), sdk.find_type_definition('via.SceneManager'), 'get_CurrentScene()'); local arr=scene:call('findComponents(System.Type)', sdk.typeof('via.gui.GUI')); local seen, t = {}, {}; for i=0, arr:get_size()-1 do local g=arr:get_element(i); local go=g:call('get_GameObject'); if go:call('get_DrawSelf') then local nm=go:call('get_Name'); local o=g:call('get_RenderOutputID') or 0; local k=nm..'@'..o; if not seen[k] then seen[k]=true; t[#t+1]=k end end end; table.sort(t); G.v=table.concat(t,' ') end; return G.v",
+   "cam": "local cm=sdk.get_managed_singleton('app.CameraManager'); local mc=cm:get_field('_MainCameraControllers'):get_element(0); local cc=mc:get_field('_CurrentCameraController'); local z=mc:call('get_AxisZ'); return string.format('%s pitch %.0f', cc and cc:get_type_definition():get_name() or '-', math.deg(math.asin(math.max(-1, math.min(1, z.y)))))",
+   "aim": "local S=require('DirectPawnControl/shared'); local a=S.state.arisen_chara or sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer'); local ts=a:get_field('<EachTempStatus>k__BackingField'); local ch=ts and (((ts:get_field('PrevData') or 0)>>37)&1) or -1; if a:read_byte(0x7e0)==0 then return 'chant '..ch..' no aim point' end; local tr=a:call('get_Transform'); local cl,cu=tr:call('get_Position'),tr:call('get_UniversalPosition'); local dx,dy,dz=a:read_double(0x7e8)-cu.x, a:read_double(0x7f0)-cu.y, a:read_double(0x7f8)-cu.z; local SS=_G.DPC_SplitScreen; local tu=SS and SS.fn and SS.fn.turn_for(a); local view=SS and SS.main_angle and math.deg(SS.main_angle+(tu or 0)); return string.format('chant %d aim point %.1f m at %.0f deg (up %.1f m) | front %.0f | own view %s | fixes %s', ch, math.sqrt(dx*dx+dz*dz), math.deg(math.atan(dx,dz)), dy, a:call('get_TargetFrontAngleDeg'), view and string.format('%.0f',view) or '-', tostring(SS and SS.aimfix and SS.aimfix.n))"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/5 SETUP (about 5 min, two people): 'ver' must say 0.9.179-dev32 / split 0.2.1-dev4. Split-screen co-op, player 1 on a pawn, player 2 on the Arisen ('who'). An enemy nearby helps. End."
+  },
+  {
+   "wait": true,
+   "text": "2/5 GOLD RING, player 2 on the Arisen: player 2 chants the spell that shows the gold ring, holding it for a few seconds, once at an enemy and once at open ground. Is the ring where player 2 is aiming (in HIS view)? End."
+  },
+  {
+   "wait": true,
+   "text": "3/5 SAME SPELL, player 1 on the Arisen (switch so player 1 has the Arisen, 'who'): player 1 chants the same spell. Does the same gold ring appear? If yes, it is the game's own marker and only its place matters. End."
+  },
+  {
+   "wait": true,
+   "text": "4/5 SUBTITLES: get a line with subtitles near the middle (a pawn remark in a fight, or talk to someone). The moment you see the bleed across player 2's half, press End (press it while the bleed is on screen)."
+  },
+  {
+   "wait": true,
+   "text": "5/5 DONE (optional before ending): if you meet a monster the pawns call out (like the armoured Cyclops) and player 1's camera dips, press Home right then for a flight recording. Tell Claude what you saw at steps 2 and 3. End to finish."
+  }
+ ]
+}

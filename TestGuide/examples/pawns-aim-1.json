@@ -1,0 +1,53 @@
+{
+ "id": "pawns-aim-1",
+ "title": "0.9.179-dev101: aiming and the shared camera with both players on pawns (and every player's part picking)",
+ "intro": "About 8 min. Two people, two controllers, shared screen (split screen off). Goblins appear only when you press End at step 2. Works with DPC dev mode off.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev101",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_pawns-aim-1.json",
+  "show": [
+   "ver",
+   "who",
+   "tgt",
+   "cam"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return (A and A.dpc_version or 'no API')..' / cam '..tostring(_G.CameraDistance_API and _G.CameraDistance_API.version)",
+   "who": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..tostring(c.mode)..') pawns_mode='..tostring(R.pawns_mode and R.pawns_mode())",
+   "tgt": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local s2=R.s2 or {}; local p1=R.part.pw or {}; local p2=s2.part_sd or {}; return 'P1 '..nm(S.coop.tgt)..(R.ta.pin and ' KEPT' or '')..' part '..tostring(p1.work~=nil)..' r3 '..tostring(p1.r3)..' | P2 '..nm(s2.tgt)..(s2.pin and ' KEPT' or '')..' part '..tostring(p2.work~=nil)..' r3 '..tostring(p2.r3)..' | '..tostring(R.ta_dbg)",
+   "cam": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local c=R.cct or {}; return 'pawns cam frames '..tostring(R.pawns_cam_n)..' | last x '..string.format('%.2f',c.last_x or 0)..' | P1 blocked '..tostring(R.cam_p1_blocked and R.cam_p1_blocked())..' | P2 blocked '..tostring(R.part_blocked and R.part_blocked(R.s2 and R.s2.part_sd))"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/6 SETUP. Reset scripts first: 'ver' must say 0.9.179-dev101. Start co-op with BOTH players on pawns (player 1 on one pawn, player 2 on another; 'who' says pawns_mode=true). Shared screen. No enemies yet. Move both right sticks slowly: the camera turns for both ('pawns cam frames' climbs). End."
+  },
+  {
+   "wait": true,
+   "text": "2/6 ENEMIES NEXT: stand somewhere open, both pawns near each other. When you press End, three still, unkillable goblins appear about 10 m ahead of player 1. End when ready."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PAWNS_AIM_SPAWNED then PAWNS_AIM_SPAWNED = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=1,count=3,dist=10,angle=0,still=true,tough=true}) end",
+   "text": "3/6 TARGETS AND FLICKS. Each player faces the goblins: (a) each has a small dot in their colour on a goblin ('tgt'). (b) Each player FLICKS their right stick left / right: the dot moves to the next goblin and the camera does NOT turn. (c) A SLOW push on either stick turns the camera. (d) Each player taps R3: 'KEPT' shows; tap again: it goes back. End."
+  },
+  {
+   "wait": true,
+   "text": "4/6 PARTS. Each player in turn: hold R3 and push the right stick toward a goblin's head / legs: the dot steps between parts (several steps per hold) and stays on that goblin; the camera does NOT move while R3 is held, nor after letting go until the stick is back in the middle ('P1 blocked' / 'P2 blocked'). Then attack: the hit goes to the picked part if it can. End."
+  },
+  {
+   "wait": true,
+   "text": "5/6 KEYBOARD (if player 1 has keyboard and mouse): player 1 taps Alt: his target is kept / let go. Alt + mouse wheel or Alt + mouse movement steps his parts. The middle mouse button does nothing of DPC's (the game's own camera reset only). End (or End to skip)."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PAWNS_AIM_DONE then PAWNS_AIM_DONE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "6/6 DONE. The goblins are gone. Tell Claude what felt wrong (or just 'pawns-aim-1 done'). End."
+  }
+ ]
+}

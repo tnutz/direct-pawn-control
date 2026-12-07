@@ -321,7 +321,17 @@ function brain.in_battle()
     end
     if on then brain.battle_until = now + 2.0 end
     local state_now = on or now < (brain.battle_until or 0)
-    if state_now ~= brain.battle_state then brain_event(state_now and ("battle: " .. tostring(why)) or "battle over -> stand down") end
+    if state_now ~= brain.battle_state then
+        brain_event(state_now and ("battle: " .. tostring(why)) or "battle over -> stand down")
+        -- 0.9.179-dev52: the fight recorder (brain.fight, samples taken in brain_dump) is saved when a battle ends
+        if state_now then
+            brain.fight = { started = os.clock(), why = tostring(why), samples = {} }
+        elseif brain.fight and #brain.fight.samples > 0 and cfg.arisen_brain_fight_log ~= false then
+            brain.fight.ended = os.clock(); brain.fight.events = brain.events
+            pcall(R.dump, "DPC_arisen_brain_fight.json", brain.fight)
+            brain.last_fight, brain.fight = brain.fight, nil
+        end
+    end
     brain.battle_state, brain.battle_why = state_now, why
     return state_now
 end
@@ -383,6 +393,208 @@ function brain.watch(ar, now)
             end
         end)
     end
+end
+
+-- 0.9.179-dev59 (switch arisen_brain_part_score): which body part of a big monster the Arisen goes for, scored the
+-- way the game scores a pawn's attack targets (app.decision.evaluation.PawnCommonEvaluate, weights read live from
+-- the party's decision data; dev/pawn_ai), but for HIS skills. The game's own scorer cannot be used for him:
+-- BattleGoalActionWeakness looks his character up with PawnManager.getPartyPawnNoLock and answers 0 when he is not
+-- a party pawn (read in DD2.exe 4.1.0.0 at 0x7933bf), and the Arisen has no AI blackboard to pass it.
+--   weakness  x2  the part's damage rate (IntermediateRegionParam.getDamageAdjustRateMgc / Pys) for the best of his
+--                 attacks: the elements of his equipped attack skills and his weapon's physical type. 1.0 -> 0.5,
+--                 1.5 -> 1.0, 0.5 or less -> 0; unknown -> 0.5. The region comes from the monster's
+--                 AIActionTargetInfoController.AITargetGeneralPoints, matched to the lock-on point by GeneralPoint
+--                 (the same targets the pawns score).
+--   reach     x2  melee: a part more than 2.5 m above his feet fades out by 4 m; ranged: 0 when a wall is in the way
+--                 (the lock-on point's own isWallPL ray).
+--   distance  x1  1 - d / 20 m (DistanceFromTarget's 0-20 m curve).
+--   previous  x1  the part he is on (IsPreviousTarget), and
+--   count     x1  1 / (1 + seconds on it / 8): stays on a part, drifts to another after a while (BattleActionCount).
+--   party     x1  share of the AI pawns attacking that part (their choice includes the battle goal and orders).
+brain.ELEM = { [24] = 1, [62] = 1, [68] = 1, [80] = 1,                      -- fire
+    [26] = 2, [63] = 2, [113] = 2, [82] = 2, [83] = 2,                       -- ice
+    [25] = 3, [64] = 3, [112] = 3, [84] = 3, [85] = 3,                       -- lightning
+    [32] = 4, [106] = 4, [81] = 4, [117] = 4 }                               -- holy
+brain.PHYS = { [1] = 0, [4] = 0, [5] = 0, [7] = 0, [2] = 2, [8] = 2 }      -- Slash 0, Blow 1, Shoot 2
+-- 0.9.179-dev64 (switch arisen_brain_skill_clear): a caster's skill press that lands while his plain bolt is still
+-- being cast is dropped by the game (live, griffin: 4 of 4 Firestorm presses during Job06_CastRapidShot came to
+-- nothing; the 0.5 s hold ended before the bolt did). While a plain bolt runs (action layer 1 is a "_Normal." /
+-- RapidShot / BurstShot node) the due skill waits and no new bolt starts, for at most 1.5 s.
+function brain.bolt_busy(ar, now)
+    if cfg.arisen_brain_skill_clear == false or brain.style ~= "caster" then brain.bolt_wait = nil; return false end
+    local n1 = ""
+    pcall(function() n1 = tostring(ar:call("get_ActionManager"):get_field("Fsm"):call("getCurrentNodeName(System.UInt32)", 1)) end)
+    -- dev66: also while he draws his weapon (live: the first press of the fight, during Locomotion.DrawWeapon, was lost)
+    local busy = n1:find("_Normal.", 1, true) ~= nil or n1:find("RapidShot", 1, true) ~= nil or n1:find("BurstShot", 1, true) ~= nil
+        or n1:find("DrawWeapon", 1, true) ~= nil
+    if not busy then brain.bolt_wait = nil; return false end
+    brain.bolt_wait = brain.bolt_wait or now
+    if now - brain.bolt_wait >= 1.5 then brain.bolt_wait = nil; return false end
+    brain.no_shot_until = math.max(brain.no_shot_until or 0, now + 0.1)
+    return true
+end
+-- 0.9.179-dev65 (switch arisen_brain_ground_body): reported on a griffin with burning wings: the fire spell that leaves a big streak of fire on the ground (Salamander) missed a lot. The brain was locked onto a wing point, and a ground
+-- spell goes where that lock points: the ground under the wing. For the chant and cast of a ground-placed spell the
+-- lock goes to the point nearest the monster's centre (dev66: not get_work, which is the griffin's head); everything
+-- else keeps the scored part. dev66: Salamander, not Flagration (Flagration is a channelled stream, see
+-- brain.lock_mode_ok).
+-- dev67: on dev65 (Salamander still locked on the wing there) it landed well, so Salamander keeps the scored part; its misses before were the presses dev64 fixed.
+
+
+brain.GROUND = { [68] = true, [69] = true } -- Meteoron, Vortex Rage (untested live)
+-- dev66 (switch arisen_brain_cast_lock): the lock-on stays on the target through "cast" too. Flagration is channelled and has to be kept aimed at the target as it moves, which the Mage pawn does well; the lock
+-- was dropped (own lock-on cleared) as soon as the brain went from "skill" to "cast", so the stream went straight.
+
+function brain.lock_mode_ok(m)
+    m = m or ""
+    if m == "engage" or m:find("^turn") or m:find("^skill") then return true end
+    if m == "cast" then return cfg.arisen_brain_cast_lock ~= false or os.clock() < (brain.ground_until or 0) end
+    return false
+end
+function brain.lock_target(now)
+    if cfg.arisen_brain_ground_body ~= false and brain.body_work and now < (brain.ground_until or 0) then
+        return brain.body_work
+    end
+    return brain.lock_work
+end
+-- 0.9.179-dev69 (switch arisen_brain_skill_fit): spells that can't land are skipped (the next slot is used). Reported (dev68): he cast Flagration at nothing, into the ground, while far away, and Salamander on the ground under a flying enemy. Flagration's channelled stream has a short reach
+-- (10 m assumed, not measured); Salamander runs along the ground.
+-- dev71: Flagration's reach is the game's own: the Mage pawn's action pack (Job03_Mage/Job03_FireStorm.user) is
+-- DrawWeapon -> move.Approach (_UseAttackRange, _NearestDestination 9.0) -> cmd.job03.Firestorm, read live.
+
+
+brain.SPELL_RANGE = { [24] = 9.0 }    -- Flagration
+-- dev72: emptied. In play a griffin flew into a Salamander cast under it, so a long-lasting ground spell is worth casting at a flier, and Flagration reaches into the air. Kept as a table for spells that truly can't reach a flier.
+
+
+brain.AIR_NO = {}
+function brain.skill_fits(id, now)
+    if cfg.arisen_brain_skill_fit == false then return true end
+    local r = brain.SPELL_RANGE[id]
+    if r and (brain.aim_d or 0) > r then
+        -- dev71 (switch arisen_brain_spell_approach): like the pawn's Approach, he walks in for it first; only after
+        -- 4 s without getting there is it skipped (for 8 s)
+        if cfg.arisen_brain_spell_approach ~= false and now and now >= ((brain.range_skip or {})[id] or 0) then -- dev72: in the air too
+            local ra = brain.range_want
+            if not ra or ra.id ~= id then brain.range_want = { id = id, r = r, t = now }; ra = brain.range_want end
+            if now - ra.t < 4.0 then return false, "approach" end
+            brain.range_skip = brain.range_skip or {}
+            brain.range_skip[id] = now + 8.0
+            brain.range_want = nil
+        end
+        return false
+    end
+    if brain.range_want and brain.range_want.id == id then brain.range_want = nil end
+    if brain.AIR_NO[id] and brain.target_air then return false end
+    return true
+end
+function brain.attack_kinds()
+    local sk = brain.skills or {}
+    local key = table.concat({ sk[1] or 0, sk[2] or 0, sk[3] or 0, sk[4] or 0, sk[5] or 0, sk[6] or 0 }, ",") .. "/" .. tostring(brain.fjob)
+    if brain.kinds and brain.kinds.key == key then return brain.kinds end
+    local mgc, seen = {}, {}
+    for i = 1, 6 do
+        local e = brain.ELEM[sk[i] or 0]
+        if e and not seen[e] then seen[e] = true; mgc[#mgc + 1] = e end
+    end
+    brain.kinds = { key = key, mgc = mgc, pys = brain.PHYS[brain.fjob] }
+    return brain.kinds
+end
+-- damage rate per GeneralPoint address for his attacks; numbers only, read at most every 3 s per target
+function brain.part_rates(target, now)
+    local k = brain.attack_kinds()
+    local ta = target:get_address()
+    local c = brain.rates_cache
+    if c and c.ta == ta and c.key == k.key and now < c.t then return c.r, c.info end
+    local r = {}
+    local info = { fly = false, weak = {} }
+    -- dev60: the monster's own weakness (RegionStatusCtrl.WeakElements, e.g. the griffin's Fire) and whether it flies
+    pcall(function() info.fly = target:call("get_IsCanFly") == true end)
+    pcall(function()
+        local h = target:call("get_RegionStatusCtrl"):get_field("<WeakElements>k__BackingField")
+        local e = h:call("GetEnumerator")
+        local guard = 0
+        while e:call("MoveNext") and guard < 16 do guard = guard + 1; info.weak[tonumber(e:call("get_Current")) or -1] = true end
+    end)
+    pcall(function()
+        local ctl = target:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("app.AIActionTargetInfoController"))
+        local list = ctl and ctl:call("get_AITargetGeneralPoints")
+        local cnt = list and list:call("get_Count") or 0
+        for i = 0, cnt - 1 do
+            local at = list:call("get_Item", i)
+            local gp = at and at:call("get_GeneralPoint")
+            local rp = gp and at:call("getRegionParam")
+            if rp then
+                local best
+                for _, e in ipairs(k.mgc) do
+                    local v = rp:call("getDamageAdjustRateMgc", e)
+                    if type(v) == "number" and (not best or v > best) then best = v end
+                end
+                if k.pys then
+                    local v = rp:call("getDamageAdjustRatePys", k.pys)
+                    if type(v) == "number" and (not best or v > best) then best = v end
+                end
+                if best then r[gp:get_address()] = best end
+            end
+        end
+    end)
+    brain.rates_cache = { ta = ta, key = k.key, t = now + 3.0, r = r, info = info }
+    return r, info
+end
+function brain.score_parts(works, n, ax, ay, az, votes, nvote, now)
+    local rates, info = brain.part_rates(brain.target, now)
+    info = info or { weak = {} }
+    local melee = brain.style == "melee"
+    -- dev60 (switch arisen_brain_wing_fire): burning its wings keeps a griffin from flying. A flying monster weak to fire (its RegionStatusCtrl.WeakElements), not burning yet
+    -- (StatusConditionCtrl Flg_FireSpread), and he has a fire attack: its wing points count as weak spots plus the
+    -- status term (CanWorseCondition, x2). The griffin's pawn targets have no wing points, so the game's part data
+    -- can't say this.
+
+    local wing_fire = false
+    if cfg.arisen_brain_wing_fire ~= false and info.fly and info.weak[1] then
+        local has_fire = false
+        for _, e in ipairs(brain.attack_kinds().mgc) do if e == 1 then has_fire = true end end
+        local burning = false
+        pcall(function()
+            local f = brain.target:call("get_StatusConditionCtrl"):call("get_ActiveStatusConditionFlagProp")
+            -- dev62: Wet (16) too: a drenched monster doesn't catch fire (live: the griffin stayed Wet, the brain kept
+            -- casting Firestorm at its wings)
+            burning = type(f) == "number" and (f & 48) ~= 0
+        end)
+        wing_fire = has_fire and not burning
+    end
+    brain.wing_fire = wing_fire
+    local best, bs, bt, rows
+    for i = 0, n - 1 do
+        local w = works:call("get_Item", i)
+        if w and w:call("get_isValid") and w:call("get_isLockOnEnable") then
+            local gp = w:get_field("<GeneralPoint>k__BackingField")
+            local ga = gp and gp:get_address() or -i
+            local p = w:call("calcLockOnPos")
+            local rate = rates[ga]
+            local t = {}
+            t.weak = rate and math.max(0.0, math.min(1.0, rate - 0.5)) or 0.5
+            t.status = 0.0
+            if wing_fire and tostring(w:get_field("LockOnJointName")):lower():find("wing", 1, true) then t.weak, t.status = 1.0, 1.0 end
+            if melee then t.reach = math.max(0.0, math.min(1.0, (4.0 - (p.y - (ay or p.y))) / 1.5))
+            else t.reach = w:call("get_isWallPL") and 0.0 or 1.0 end
+            t.dist = math.max(0.0, 1.0 - math.sqrt((p.x - ax) ^ 2 + (p.z - az) ^ 2) / 20.0)
+            local on = brain.aim_gpa == ga
+            t.prev = on and 1.0 or 0.0
+            t.count = on and 1.0 / (1.0 + (now - (brain.aim_since or now)) / 8.0) or 1.0
+            t.party = nvote > 0 and (votes[ga] or 0) / nvote or 0.0
+            local total = 2 * t.weak + 2 * t.status + 2 * t.reach + t.dist + t.prev + t.count + t.party
+            if not bs or total > bs then best, bs, bt = w, total, t end
+        end
+    end
+    if not best then return nil end
+    local gp = best:get_field("<GeneralPoint>k__BackingField")
+    local ga = gp and gp:get_address()
+    if ga ~= brain.aim_gpa then brain.aim_gpa, brain.aim_since = ga, now end
+    brain.part_score = bs
+    brain.aim_burn = bt.status > 0
+    return best, bs, string.format("score %.1f: weak %.1f%s reach %.1f dist %.2f party %.1f", bs, bt.weak,
+        bt.status > 0 and " burn the wings" or "", bt.reach, bt.dist, bt.party)
 end
 
 local function brain_tick()
@@ -461,7 +673,7 @@ local function brain_tick()
         brain.want, brain.ax, brain.ay, brain.mag = rb.want or 0, (sx * mag) + 0.0, (sy * mag) + 0.0, mag + 0.0
         return
     end
-    local ax, _, az = brain_pos(ar)
+    local ax, ay, az = brain_pos(ar)
     if not ax then return end
     local pawn = state.active and state.pawn_chara or nil
     local px, _, pz = nil, nil, nil
@@ -472,8 +684,98 @@ local function brain_tick()
         brain.target = brain_pick(ax, az, px, pz)
         brain.target_id = brain.target and tostring(call(brain.target, "get_CharaIDString")) or "-"
         brain.lock_work = nil
+        brain.aim_work = nil
         if brain.target then
             pcall(function() brain.lock_work = brain.target:call("get_LockOnTarget"):call("get_work") end)
+            brain.body_work = brain.lock_work
+            -- 0.9.179-dev55 (switch arisen_brain_parts): a big monster has several lock-on points (LockOnTarget
+            -- .Works: head, wings, body...). the tester: near the griffin's head the Arisen struggled to turn to its
+            -- centre when the head was a valid target right there. Pick the nearest valid point; the brain faces,
+            -- measures to and locks onto that point.
+            if cfg.arisen_brain_parts ~= false then
+                pcall(function()
+                    local works = brain.target:call("get_LockOnTarget"):call("get_Works")
+                    local n = works and works:call("get_Count") or 0
+                    if n > 1 then
+                        -- dev66: the body point for ground spells is the valid point nearest the monster's centre
+                        -- (the griffin's get_work is its head, read live)
+                        pcall(function()
+                            local cx, _, cz = brain_pos(brain.target)
+                            local bb, bdd
+                            for i = 0, n - 1 do
+                                local w = works:call("get_Item", i)
+                                if w and w:call("get_isValid") and w:call("get_isLockOnEnable") then
+                                    local p = w:call("calcLockOnPos")
+                                    local dd = (p.x - cx) ^ 2 + (p.z - cz) ^ 2
+                                    if not bdd or dd < bdd then bb, bdd = w, dd end
+                                end
+                            end
+                            if bb then brain.body_work = bb end
+                        end)
+                        local best, bd
+                        for i = 0, n - 1 do
+                            local w = works:call("get_Item", i)
+                            if w and w:call("get_isValid") and w:call("get_isLockOnEnable") then
+                                local p = w:call("calcLockOnPos")
+                                local dd = (p.x - ax) ^ 2 + (p.z - az) ^ 2
+                                if not bd or dd < bd then best, bd = w, dd end
+                            end
+                        end
+                        -- 0.9.179-dev58 (switch arisen_brain_pawn_parts): the part the AI pawns are attacking. A pawn's
+                        -- attack target (ActionBB ReqActInterTarget) is a body part (AITargetGeneralPoint) scored by the
+                        -- game's PawnCommonEvaluate: the part's weakness, the party's battle goal, the player's orders,
+                        -- statuses it can worsen, inclination, distance, stickiness (dumped live from a Mage and a
+                        -- Thief pawn fighting a griffin). The lock-on point with the same GeneralPoint is that part.
+                        local why = "nearest"
+                        local votes, nvote = {}, 0
+                        if cfg.arisen_brain_pawn_parts ~= false then
+                            local played = {}
+                            pcall(function() for _, ch in pairs(R.players()) do played[ch:get_address()] = true end end)
+                            local ta = brain.target:get_address()
+                            for _, e in ipairs(get_party()) do
+                                if e.chara and not played[e.chara:get_address()] then
+                                    pcall(function()
+                                        local at = e.chara:call("get_AIBlackBoardController"):call("get_ActionBB")
+                                            :call("getValue(app.BBKeys.Action.AT)", 0)
+                                        local oc = at and at:call("get_Character")
+                                        local gp = at and at:call("get_GeneralPoint")
+                                        if oc and gp and oc:get_address() == ta then
+                                            local ga = gp:get_address()
+                                            votes[ga] = (votes[ga] or 0) + 1
+                                            nvote = nvote + 1
+                                        end
+                                    end)
+                                end
+                            end
+                        end
+                        if cfg.arisen_brain_part_score ~= false then
+                            -- 0.9.179-dev59: score every part for HIS skills (see brain.score_parts); the pawns'
+                            -- choice is one of the terms. the tester: his skills differ from theirs, so copying their
+                            -- pick misjudges what he can exploit or reach.
+                            local pick, sc, txt = brain.score_parts(works, n, ax, ay, az, votes, nvote, now)
+                            if pick then best, why = pick, txt end
+                        elseif nvote > 0 then
+                            -- dev58: the part most pawns chose
+                            local bestv, pick = 0, nil
+                            for i = 0, n - 1 do
+                                local w = works:call("get_Item", i)
+                                local wg = w and w:get_field("<GeneralPoint>k__BackingField")
+                                local v = wg and votes[wg:get_address()] or 0
+                                if v > bestv and w:call("get_isValid") and w:call("get_isLockOnEnable") then bestv, pick = v, w end
+                            end
+                            if pick then best, why = pick, string.format("pawns' choice x%d", bestv) end
+                        end
+                        if best then
+                            brain.lock_work, brain.aim_work, brain.aim_n, brain.aim_why = best, best, n, why
+                            local jn = tostring(best:get_field("LockOnJointName"))
+                            if jn ~= brain.aim_joint then
+                                brain.aim_joint = jn
+                                brain_event(string.format("aim point %s (%d points, %s)", jn, n, why))
+                            end
+                        end
+                    end
+                end)
+            end
         end
     end
 
@@ -526,7 +828,20 @@ local function brain_tick()
     local stay = state.arisen_stay
     local t = brain.target
     local tx, _, tz = nil, nil, nil
-    if t then tx, _, tz = brain_pos(t) end
+    local ty
+    if t then tx, ty, tz = brain_pos(t) end
+    -- dev69: the target's root well above his feet = in the air (a flying griffin)
+    brain.target_air = (ty and ay and (ty - ay) > 2.0) and true or false
+    -- dev71: the root height never showed a flying griffin (0 of 8079 frames while the tester saw it fly); ask the game
+    if t and not brain.target_air then
+        pcall(function() if t:call("get_IsCanFly") and t:call("get_IsGround") == false then brain.target_air = true end end)
+    end
+    local on_part = false
+    if t and brain.aim_work then -- dev55: the nearest lock-on point of a big monster
+        local aw = brain.lock_target(now) or brain.aim_work -- dev65: a ground spell faces the body too
+        local okp, p = pcall(aw.call, aw, "calcLockOnPos")
+        if okp and p then tx, tz, on_part = p.x, p.z, true else brain.aim_work = nil end
+    end
     brain.target_hp = t and call(t, "get_Hp") or nil
     -- progress tracking: arrows that hit terrain/walls do nothing, so a pawn-like archer moves for a clear shot
     if not same_obj(t, brain.prog_target) or (brain.target_hp or 0) < (brain.prog_hp or 0) - 0.5 then
@@ -536,7 +851,27 @@ local function brain_tick()
         local dx, dz = tx - ax, tz - az
         local d = math.sqrt(dx * dx + dz * dz)
         local yaw = math.atan(dx, dz)
+        -- 0.9.179-dev54 (switch arisen_brain_body_size): size-aware rules for big targets. Live griffin fight
+        -- (dev52 recorder): the Sorcerer Arisen sat 4-5 m from the griffin's centre, 15-45 deg off its centre, in
+        -- "turn" (face_tol 6 deg) for most of 45 s, and "turn (step)" pushed him at full stick into its body.
+        -- The griffin's body capsule (get_CharaController():get_Radius()) is 1.5 m, the Arisen's 0.4.
+        -- Distances below are measured past the radius a human-sized target would have (0.5 m), so small targets
+        -- keep the old numbers; the facing window widens by the body's apparent width.
+        local big = 0.0
+        if cfg.arisen_brain_body_size ~= false then
+            local r = brain.target_r
+            if brain.target_r_for ~= brain.target_id then
+                r = nil
+                pcall(function() r = tonumber(t:call("get_CharaController"):call("get_Radius")) end)
+                brain.target_r, brain.target_r_for = r, brain.target_id
+                if r and r > 0.8 then brain_event(string.format("big target %s: body radius %.1f m", tostring(brain.target_id), r)) end
+            end
+            big = math.max(0.0, (r or 0.5) - 0.5)
+            if not on_part then d = math.max(0.0, d - big) end -- a lock-on point is already on the body
+        end
+        brain.big = big
         brain.dist = d
+        brain.aim_d = math.sqrt(dx * dx + dz * dz) -- dev69: plain distance to the aimed point
         brain.off = math.deg(brain_angdiff(yaw, brain_facing(ar)))
         local kmin, kmax = cfg.arisen_brain_keep_min or 7.0, cfg.arisen_brain_keep_max or 20.0
         if brain.style == "caster" then kmin = math.min(kmin, cfg.arisen_brain_caster_keep_min or 4.0) end
@@ -561,6 +896,24 @@ local function brain_tick()
                 end
             end)
             if not casting then brain.cast_node = nil end
+            -- 0.9.179-dev68 (switch arisen_brain_skill_retry): a spell press the game drops is pressed again. Live
+            -- (dev67, griffin): 4 of 6 presses started nothing, most in the frames right after a bolt ended; the
+            -- brain only tried again at the next scheduled skill 7-8 s later. When no chant node shows up within
+            -- 0.6 s after the press's hold, the same slot is pressed again, at most twice.
+            if brain.press_t then
+                if casting then
+                    brain.press_t = nil
+                elseif now > (brain.skill_until or 0) + 0.6 then
+                    if cfg.arisen_brain_skill_retry ~= false and (brain.press_tries or 0) < 2 and now - brain.press_t < 4.0 then
+                        brain.press_tries = (brain.press_tries or 0) + 1
+                        brain.press_retry = true
+                        brain.skill_slot = (brain.press_slot or 1) - 1
+                        brain.next_skill = now
+                        brain_event(string.format("skill slot %d not taken -> pressed again", brain.press_slot or 0))
+                    end
+                    brain.press_t = nil
+                end
+            end
         end
         -- v0.9.62 / 0.9.64 healing: see brain.caster_heal. Heals work around the caster, so he walks to the hurt one.
         local healing = false
@@ -665,12 +1018,17 @@ local function brain_tick()
                     end
                 end
             end
+        elseif not stay and brain.range_want and now - brain.range_want.t < 4.0 and (brain.aim_d or 0) > brain.range_want.r - 0.5 then
+            -- dev71: closing in for a short-reach spell (Flagration), like the pawn's move.Approach
+            brain.mode = "approach (spell reach)"; sx, sy = brain_stick_for(yaw); mag = 1.0
         elseif not stay and d > kmax then
             brain.mode = "approach"; sx, sy = brain_stick_for(yaw); mag = 1.0
         elseif not stay and d < kmin and now >= (brain.no_backoff_until or 0) then
             brain.mode = "backoff"; sx, sy = brain_stick_for(yaw + math.pi); mag = 1.0
             -- v0.9.62: a caster keeps throwing magick bolts while he backs away (they can be cast on the move)
-            if brain.style == "caster" and (now % (cfg.arisen_brain_shot_cd or 0.9)) < (cfg.arisen_brain_shot_hold or 0.12) then want = brain_flag("AttackS") end
+            -- dev68: not while a due skill waits for the last bolt to end (live: bolts in backoff kept the wait going
+            -- until its 1.5 s cap, and the skill went in mid-bolt)
+            if brain.style == "caster" and not brain.bolt_wait and (now % (cfg.arisen_brain_shot_cd or 0.9)) < (cfg.arisen_brain_shot_hold or 0.12) then want = brain_flag("AttackS") end
         elseif cfg.arisen_brain_los and not stay and brain.los_since
                and now - brain.los_since > (cfg.arisen_brain_los_delay or 0.4) and now >= brain.skill_until then
             -- no line of sight: no shots, flank toward the target; swap sides if it stays blocked
@@ -694,7 +1052,7 @@ local function brain_tick()
         elseif now < brain.skill_until then
             brain.mode = "skill " .. brain.skill_slot
             want = brain.skill_bits
-        elseif math.abs(brain.off) > (cfg.arisen_brain_face_tol or 6.0) then
+        elseif math.abs(brain.off) > (cfg.arisen_brain_face_tol or 6.0) + ((big > 0) and math.deg(math.atan(2.0 * big, d + big)) or 0.0) then
             -- the small stick push alone sits inside the dead zone; TargetFrontAngleDeg is what turns him
             -- (verified 2026-11-10: 98 deg off stayed 98 deg for 12 s with the stick alone)
             brain.mode = "turn"; sx, sy = brain_stick_for(yaw); mag = cfg.arisen_brain_turn_mag or 0.15
@@ -705,9 +1063,18 @@ local function brain_tick()
             local stuck = now - brain.turn_since
             if not stay and stuck > 1.5 then
                 brain.mode = "turn (step)"; mag = 1.0
+                -- dev54: next to a big body a step toward its centre walks into it: step sideways around it instead
+                local around = big > 0 and d < kmin + 2.0
+                if around then
+                    brain.step_side = brain.step_side or 1
+                    sx, sy = brain_stick_for(yaw + brain.step_side * math.rad(90))
+                    brain.mode = "turn (step around)"
+                end
                 if stuck > 2.0 then
-                    brain_event(string.format("turn stuck at %.0f deg off -> stepped toward the target", brain.off or 0))
+                    brain_event(string.format("turn stuck at %.0f deg off -> stepped %s", brain.off or 0,
+                        around and ((brain.step_side > 0) and "around (right)" or "around (left)") or "toward the target"))
                     brain.turn_since = now
+                    if around then brain.step_side = -brain.step_side end
                 end
             end
         elseif not stay and (cfg.arisen_brain_stuck_s or 0) > 0 and now - (brain.prog_t or now) > cfg.arisen_brain_stuck_s then
@@ -732,17 +1099,48 @@ local function brain_tick()
             if ma_w then
                 want = ma_w
                 brain.no_shot_until = now + 0.4
-            elseif cfg.arisen_brain_skills and now >= brain.next_skill then
+            elseif cfg.arisen_brain_skills and now >= brain.next_skill and not brain.bolt_busy(ar, now) then
+                local b
                 if brain.style == "caster" then -- v0.9.62: a due buff goes first
-                    local b = brain.caster_buff(now)
+                    b = brain.caster_buff(now)
                     if b then brain.skill_slot = b - 1 end
+                end
+                -- 0.9.179-dev61: while he goes for a flier's wings (dev60), his next skill is a fire attack that is ready
+                -- dev63, spells are mixed: the search starts after the fire slot
+                -- used last, so Firestorm and Salamander take turns when both are ready.
+                -- dev70: not on a second press (dev68), which repeats the dropped spell (live: a dropped Flagration
+                -- came back as Salamander)
+                if not b and not brain.press_retry and brain.aim_burn and brain.wing_fire and brain.aim_work then
+                    local last = brain.fire_last or 0
+                    for k2 = 1, 6 do
+                        local fs = ((last + k2 - 1) % 6) + 1
+                        local id = brain.skills[fs] or 0
+                        if brain.ELEM[id] == 1 and not brain.NEVER[id] and now >= ((brain.skill_block or {})[fs] or 0)
+                           and brain.slot_ok(fs, now) then
+                            local fit, why_not = brain.skill_fits(id, now)
+                            if fit or why_not == "approach" then
+                                brain.skill_slot = fs - 1
+                                if fit then brain.fire_last = fs end -- walking in: the same spell comes up again
+                                break
+                            end
+                        end
+                    end
                 end
                 for k = 1, 6 do
                     local slot = (brain.skill_slot % 6) + 1
                     brain.skill_slot = slot
+                    local fit, why_not = true, nil
+                    if (brain.skills[slot] or 0) > 0 then fit, why_not = brain.skill_fits(brain.skills[slot], now) end
+                    if why_not == "approach" then brain.skill_slot = slot - 1; break end -- dev71: walk in, same slot next
                     if (brain.skills[slot] or 0) > 0 and now >= ((brain.skill_block or {})[slot] or 0)
-                       and brain.slot_ok(slot, now) then
+                       and brain.slot_ok(slot, now) and fit then
                         if brain.style == "caster" and brain.SPELL[brain.skills[slot]] == "buff" then brain.buff_t[slot] = now end
+                        if brain.GROUND[brain.skills[slot] or 0] then brain.ground_until = now + 5.0 end
+                        if brain.style == "caster" then -- dev68
+                            brain.press_t, brain.press_slot = now, slot
+                            if not brain.press_retry then brain.press_tries = 0 end
+                            brain.press_retry = false
+                        end
                         brain.skill_bits = brain_flag("Skill" .. slot) | brain_flag("Shift1") | brain_flag("Shift2")
                         brain.skill_until = now + (cfg.arisen_brain_skill_hold or 0.5)
                         if brain.fjob == 8 and brain.skills[slot] == 83 and (cfg.arisen_brain_ma_charge_s or 0) > 0 then
@@ -1379,7 +1777,7 @@ R.ar_lock_apply = function(own)
     local work = rw
     if not work and cfg.arisen_brain_lock and brain.lock_work and brain.target then
         local m = brain.mode or ""
-        if m == "engage" or m:find("^turn") or m:find("^skill") then work = brain.lock_work end
+        if brain.lock_mode_ok(m) then work = brain.lock_target(os.clock()) end
     end
     pcall(function()
         if work then
@@ -1451,7 +1849,7 @@ local function brain_lock_apply()
     -- shared controller's target search runs in); the Arisen still fights, his shots use the camera's target
     if state.active and state.pawn_job == 4 and not cfg.arisen_brain_lock_thief then return end
     local m = brain.mode
-    if m ~= "engage" and not m:find("^turn") and not m:find("^skill") then guard(); return end
+    if not brain.lock_mode_ok(m) then guard(); return end
     local lk = brain.lock
     local ok, err = pcall(function()
         brain.lock_shared = state.active and true or false
@@ -1462,8 +1860,8 @@ local function brain_lock_apply()
             lk:set_field("Chara", brain.ar)
         end
         brain.lock_swapped = true -- before the call below: if it throws, the restore still runs
-        brain.lock_used = brain.lock_work
-        lk:call(SET_TARGET_SIG, brain.lock_work, false, false)
+        brain.lock_used = brain.lock_target(os.clock())
+        lk:call(SET_TARGET_SIG, brain.lock_used, false, false)
         brain.lock_sets = (brain.lock_sets or 0) + 1
     end)
     if not ok then
@@ -1512,9 +1910,42 @@ local function brain_lock_restore()
 end
 
 -- Put your real input back into the Arisen's CharacterInput (end of app.Player.update)
+-- 0.9.179-dev29: with player 2 on the Arisen (brain path: player 1 on keyboard only, or the "brain" setting) the hand-back
+-- moves from the end of app.Player.update to just before the game's next input update (app.UserInput.update). The
+-- Arisen's own actions run after Player.update and read his input, so the old hand-back let player 1's keys and stick
+-- steer player 2's chants. The game still needs player 1's buttons in that field when it updates: it builds
+-- ButtonOnFlags as (held & the field's old value) | new presses (decompile 0x3d8673 / 0x3d8979), and 0.9.179-dev22,
+-- which dropped the hand-back altogether, lost every held button of player 1's (no skills: L1 never stayed held).
+-- Fake game: coop_input.py checks 3 and 8.
+local function ar2_late_keep()
+    return cfg.ar2_keep_input ~= false and brain.mode == "player 2"
+end
+R.ui_update_hook = function()
+    if R.ui_update_hooked then return end
+    R.ui_update_hooked = true
+    local td = sdk.find_type_definition("app.UserInput")
+    local m = td and td:get_method("update")
+    if not m then R.ui_update_err = "no app.UserInput.update"; return end
+    sdk.hook(m, function(args)
+        if not brain.hw_pending then return end
+        local inp = brain.ar_input
+        if not inp or sdk.to_int64(args[2]) ~= inp:get_address() then return end
+        brain.hw_pending = false
+        local ok = pcall(function()
+            inp:set_field("ButtonOnFlags", brain.hw_on or 0)
+            inp:set_field("_AxisL", Vector2f.new((brain.hw_ax or 0.0) + 0.0, (brain.hw_ay or 0.0) + 0.0))
+            inp:call("set_AxisMagnitudeL(System.Single)", (brain.hw_mag or 0.0) + 0.0)
+        end)
+        if ok then brain.hw_pre_n = (brain.hw_pre_n or 0) + 1 else brain.hw_pre_err = (brain.hw_pre_err or 0) + 1 end
+    end, function(rv) return rv end)
+end
 local function brain_restore_input()
     if not brain.hw_saved or brain.hw_restored then return end
     brain.hw_restored = true
+    if ar2_late_keep() and R.ui_update_hooked and not R.ui_update_err then
+        brain.hw_pending = true -- R.ui_update_hook puts it back before the game's next input update
+        return
+    end
     local inp = brain.ar_input
     if not inp then return end
     pcall(function()
@@ -1552,7 +1983,16 @@ local function brain_inject()
         inp:set_field("ButtonOnFlags", want)
         inp:set_field("ButtonTriggerFlags", trg)
         inp:set_field("ButtonReleaseFlags", rel)
-        inp:call("setAxisL(System.Single, System.Single)", brain.ax, brain.ay)
+        -- 0.9.179-dev20: the Arisen's input is an app.CharacterInput, whose set_AxisL (called by setAxisL) has a
+        -- delayed-apply mode (IsDelayAxisLApply, on for him): a push of squared length under 0.766 is held back until
+        -- a short timer runs out, and brain_restore_input's zero each frame restarted that timer. Player 2's half
+        -- stick on the Arisen never landed and he walked along player 1's camera (calcInputAngleRad = camera + stick
+        -- angle; read live 2026-12-01: magnitude 0.4-0.87 with _AxisL 0,0 at processMove). Write the field itself.
+        if cfg.arisen_stick_direct ~= false then
+            inp:set_field("_AxisL", Vector2f.new(brain.ax + 0.0, brain.ay + 0.0))
+        else
+            inp:call("setAxisL(System.Single, System.Single)", brain.ax, brain.ay)
+        end
         inp:call("set_AxisMagnitudeL(System.Single)", brain.mag)
     end)
     -- v0.8.3: leave his right stick alone by default. His processor runs after the pawn's and also feeds the
@@ -1567,6 +2007,8 @@ local function brain_inject()
     end
     -- 0.9.178-dev8: both players on pawns: player 2's right stick turns the shared camera (R.cp_cam_add)
     if ok and R.cp_cam_add then pcall(R.cp_cam_add, inp) end
+    -- 0.9.179-dev3: split screen: only player 1's device turns player 1's view (R.split_cam_p1)
+    if ok and R.split_cam_p1 then pcall(R.split_cam_p1, inp) end
     brain.inj = brain.inj + 1
     if (trg & brain_flag("AttackS")) ~= 0 then brain.presses = brain.presses + 1 end
     if not ok then
@@ -1588,6 +2030,20 @@ local function brain_dump()
         node = fsm:call("getCurrentNodeName(System.UInt32)", 0) .. " | " .. fsm:call("getCurrentNodeName(System.UInt32)", 1)
     end)
     local thp = brain.target and call(brain.target, "get_Hp")
+    -- 0.9.179-dev52 fight recorder (the tester: in griffin fights the Arisen presses up against it and just stands there).
+    -- Twice a second during a battle: mode, target, distance, facing error, line-of-sight flags, stick, how far he
+    -- moved since the last sample, his action node. Up to 10 minutes; saved by the battle-over branch above.
+    local f = brain.fight
+    if f and cfg.arisen_brain_fight_log ~= false and #f.samples < 1200 then
+        local ax, _, az = brain_pos(brain.ar)
+        local moved = (ax and f.lx) and math.sqrt((ax - f.lx) ^ 2 + (az - f.lz) ^ 2) or 0
+        f.lx, f.lz = ax, az
+        local l = brain.los or {}
+        f.samples[#f.samples + 1] = string.format("%.1f %s | %s%s d=%.1f off=%.0f los=%s/%s/%s blk=%s stick=%.2f moved=%.2f | %s",
+            now - f.started, tostring(brain.mode), tostring(brain.target_id),
+            brain.aim_work and ("@" .. tostring(brain.aim_joint)) or "", brain.dist or -1, brain.off or 0,
+            tostring(l.pl), tostring(l.wall), tostring(l.cam), tostring(brain.los_blocked), brain.mag or 0, moved, node)
+    end
     R.dump(BRAIN_LOG_PATH, {
         version = VERSION, t = now, on = brain.on, solo = brain.solo, possessing = state.active,
         job = brain.job, fjob = brain.fjob, style = brain.style, rearms = brain.rearms, rearm_ok = brain.rearm_ok, rearm_fail = brain.rearm_fail, skills = brain.skills, mode = brain.mode, stay = state.arisen_stay,

@@ -1,0 +1,45 @@
+{
+ "id": "doctor-crash-2",
+ "title": "Quit test (Alt+F4 with a pawn played) and the monitor in profile mode",
+ "intro": "Part 2. If the game was just started again: load your save first, then press End on step 1.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev1",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 2,
+  "out": "test_guide/result_doctor-crash-2.json",
+  "show": [
+   "ver",
+   "md",
+   "cn",
+   "played"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "md": "local M=_G.MOD_DOCTOR; if not M then return 'monitor NOT loaded' end; local s=M.state; return M.version..' '..tostring(s.mode)..(s.loaded_first==false and ' (not first)' or '')..' errors '..tostring(s.errors and #s.errors or 0)..' long frames '..tostring(s.spikes and s.spikes.count or 0)..' worst '..tostring(s.spikes and math.floor(s.spikes.worst_ms or 0) or 0)..' ms'",
+   "cn": "local D=_G.DPC_dbg; local N=D and D.R.notes; if not N then return 'no crash notes' end; return 'setting '..tostring(D.cfg.crash_notes)..' | session '..tostring(N.sess~=nil)..' | last time: '..tostring(N.verdict)..' ('..tostring(N.verdict_why)..')'..(N.recent and ' | NOTICE' or '')",
+   "played": "local s=_G.DPC_API.state(); return s.active and ('pawn '..tostring(s.pawn_name)) or 'Arisen'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if not MDC_ON then MDC_ON = true; pcall(json.dump_file, \"ModDoctor_config.json\", { profile = true, write_every = 10, trail = true, trail_actions = true, mark_key = 122, mark_ctrl = true }) end",
+   "text": "1/4 BEFORE THE QUIT (skip to 'AFTER' if you already restarted): with a pawn still played and no menu open, press Alt+F4. Then start the game again and load your save; this plan comes back by itself. AFTER the restart: 'cn' shows what crash notes made of the quit ('quit' = recognised, 'crash' = it would have asked you), and md should say 'profile'. Note whether a 'may have crashed' line showed for 20 s. End."
+  },
+  {
+   "wait": true,
+   "text": "2/4 If the 'may have crashed' answers are at the top of the DPC settings window, click 'It wasn't a crash (I closed the game)'. If there are none, just End."
+  },
+  {
+   "wait": true,
+   "text": "3/4 PROFILE MODE: play ~3 min: fight, take over a pawn and back, open a menu. Frame rate fine? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not MDC_OFF then MDC_OFF = true; pcall(json.dump_file, \"ModDoctor_config.json\", { profile = false, write_every = 10, trail = true, trail_actions = true, mark_key = 122, mark_ctrl = true }) end",
+   "text": "4/4 Done. The plan set the monitor back to light mode for next start. Tell Claude it's finished; Claude reads the log and results. End."
+  }
+ ]
+}

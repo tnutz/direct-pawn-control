@@ -1,0 +1,51 @@
+{
+ "id": "final-5",
+ "title": "0.9.179-dev132: skills from aim go where he aims; cycle holding the shoulder",
+ "intro": "About 4 min. Same setup. Free aim on the ogre, then cycling characters.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev132",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 10,
+  "out": "test_guide/result_final-5.json",
+  "show": [
+   "ver",
+   "tgt",
+   "free",
+   "fade"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; return 'mode '..tostring(c.mode)..', pawns_mode='..tostring(R.pawns_mode and R.pawns_mode())..', controllers claimed='..tostring(R.cp_two and R.cp_two())",
+   "tgt": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local s2=R.s2 or {}; local p1=R.part.pw or {}; local p2=s2.part_sd or {}; return 'P1 '..nm(R.ta.pin or S.coop.tgt)..(R.ta.pin and ' KEPT' or '')..(p1.work and ' part' or '')..' | P2 '..nm(s2.pin or s2.tgt)..(s2.pin and ' KEPT' or '')..(p2.work and ' part' or '')..' | game picks '..tostring(R.tgt_game_n or 0)",
+   "flick": "local L=require(\"DirectPawnControl/shared\").R.flick_log or {}; local n=#L; return (L[n-1] or '-')..'  ||  '..(L[n] or '-')",
+   "loot": "local R=require(\"DirectPawnControl/shared\").R; return 'empty corpses passed '..tostring(R.int_empty_corpses or 0)..', last point '..tostring(R.int_scan_pno)",
+   "rings": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local st=S.state; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local function lk(c) local ok,v=pcall(function() local t=c:call('get_Target'); return t and t:call('get_Character') end); return ok and nm(v) or '-' end; local s2=R.s2 or {}; return 'ARISEN: game aims at '..lk(st.arisen_lockon_ctrl)..', ring '..nm(R.art_target and R.art_target())..' | PAWN: game aims at '..lk(S.native.lock)..', ring '..nm(S.coop.tgt)..(s2.active and (' | P2 PAWN: game aims at '..lk(s2.lock)..', ring '..nm(s2.tgt)) or '')",
+   "who2": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local aj; pcall(function() aj=S.state.arisen_chara:call('get_Human'):call('get_JobContext'):get_field('CurrentJob') end); return 'mode '..tostring(R.cp and R.cp.mode)..', Arisen played by P'..tostring(R.cp and R.cp.arisen_side)..' (job '..tostring(aj)..'), pawn '..nm(S.state.pawn_chara)..' (job '..tostring(S.state.pawn_job)..')'",
+   "fade": "local R=require(\"DirectPawnControl/shared\").R; local t={}; for k,v in pairs(R.ta_aimfa or {}) do t[#t+1]=string.format('%x=%.2f',k,v) end; local S=require(\"DirectPawnControl/shared\"); return 'ring strength '..(#t>0 and table.concat(t,' ') or '-')..' | P1 pawn aiming '..tostring(R.aim_held_of and R.aim_held_of(S.state.pawn_chara))",
+   "r3": "local K=require(\"DirectPawnControl/shared\").R.spell_reset or {}; return 'camera resets asked '..tostring(K.calls or 0)..', R3 resets skipped '..tostring(K.skipped_r3 or 0)",
+   "free": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; return 'P1 pawn aiming '..tostring(R.aim_held_of and R.aim_held_of(S.state.pawn_chara))..', target written '..tostring(S.coop.tgt_set)..', game searches skipped '..tostring(R.free_aim_skips or 0)..(R.free_aim_hook_err and (' HOOK ERR '..R.free_aim_hook_err) or '')"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/4 SETUP. 'ver' must say 0.9.179-dev132. End: a live ogre appears about 22 m ahead."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not FIN5_OGRE then FIN5_OGRE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=8,count=1,dist=22,angle=0}) end",
+   "text": "2/4 SKILLS FROM AIM. P1's Archer, ring on the ogre. Hold aim, turn away, and fire SKILLS from aim (Triad Shot, Oil Arrow ...): each goes where he points ('game searches skipped' climbs). Plain released arrows too. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not FIN5_DONE then FIN5_DONE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "3/4 CYCLE. Each player: hold the shoulder button of the take-control combination and click the stick again and again: each click goes to the next character without letting go of the shoulder. End."
+  },
+  {
+   "wait": true,
+   "text": "4/4 DONE. Tell Claude what felt off. End."
+  }
+ ]
+}

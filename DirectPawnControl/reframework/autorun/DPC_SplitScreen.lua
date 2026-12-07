@@ -22,7 +22,7 @@
 ---- each player's own view (DPC 0.9.177-dev39, API set_view_list), the split kept through menus.
 --
 
-local VERSION = "0.2.0"
+local VERSION = "0.2.1"
 local CFG_FILE = "DPC_SplitScreen.json"
 
 local cfg = {
@@ -46,6 +46,9 @@ local cfg = {
     invert_y = false,
     fov_scale = 1.0,
     turn_flip = false, -- if player 2 walks the wrong way in his view, this flips the stick turn
+    proc_view_swap = true,
+    arisen_effect_own_view = true, -- 0.2.1-dev5: the Arisen played by player 2+: his chant effect (the glowing sigil) faces that player's view
+    arisen_aim_own_view = true, -- 0.2.1-dev4: the Arisen played by player 2+ aims his chant (and spell) along that player's view -- 0.2.1-dev3: while player 2+'s input processor runs, the game's main camera controller reads that player's view (lock-on, spell aim, chant facing)
     divider = true,
     post_effects = true,
     shadows = true,
@@ -199,14 +202,18 @@ end
 -- had no post effects since dev7 (the full set of 19 crashed the GPU), so no tone mapping / exposure / colour grading.
 -- With own_pfx_light they get only these. Made once per camera and kept, like the rest.
 local PFX_LIGHT = { ["via.render.ToneMapping"] = true, ["via.render.ColorCorrect"] = true }
-local function build_pfx(p2, main, only)
+-- 0.2.1-dev1: `rebuild` = after a talk, cutscene or loading screen. Read the main camera's post effects again (the
+-- game can swap them in a scene), keep this view's own components and never create new ones then (making render
+-- components over and over is what lost the GPU before).
+local function build_pfx(p2, main, only, rebuild)
+    for _, e in ipairs(p2.pfx or {}) do pcall(function() e.src:release() end); pcall(function() e.dst:release() end) end
     p2.pfx = {}
     for _, src in ipairs(elems(main.go:call("get_Components"))) do
         local td = src:get_type_definition()
         local tn = td:get_full_name()
         if tn:find("^via%.render%.") and not PFX_EXCLUDE[tn] and (not only or only[tn]) then
             local dst = p2.go:call("getComponent(System.Type)", sdk.typeof(tn))
-            if dst == nil then
+            if dst == nil and not rebuild then
                 dst = p2.go:call("createComponent(System.Type)", sdk.typeof(tn))
                 if dst then p2.created[#p2.created + 1] = dst:add_ref() end
             end
@@ -227,17 +234,42 @@ local function build_pfx(p2, main, only)
         end
     end
 end
--- dev8: one component per call (the caller spreads them over frames); a property that throws once is dropped
+-- dev8: one component per call (the caller spreads them over frames).
+-- 0.2.1-dev1 (Nexus report: after a cutscene player 2's view had lower-quality shadows, light and textures until the
+-- mod was reinstalled): a property that threw once was dropped for good, also when it failed only while a scene
+-- swapped things around, so the view kept old values. Now it is held (not tried every pass: repeated caught engine
+-- exceptions are a crash risk) and tried again at the next resync.
 local function copy_pfx_one(e)
     local keep = {}
+    e.held = e.held or {}
     for _, pr in ipairs(e.props) do
-        if pcall(pr.s.call, pr.s, e.dst, pr.g:call(e.src)) then keep[#keep + 1] = pr end
+        if pcall(function() pr.s:call(e.dst, pr.g:call(e.src)) end) then keep[#keep + 1] = pr else e.held[#e.held + 1] = pr end
     end
     e.props = keep
     if e.tonemap then pcall(function() e.dst:call("setAutoExposure", e.src:call("getAutoExposure")) end) end
 end
 local function copy_pfx(p2)
     for _, e in ipairs(p2.pfx or {}) do copy_pfx_one(e) end
+end
+S.pfx_diag = {}
+local function pfx_count(v)
+    local n, held = 0, 0
+    for _, e in ipairs(v.pfx or {}) do n = n + #e.props; held = held + #(e.held or {}) end
+    return n, held
+end
+-- 0.2.1-dev1: after a suspend (talk, cutscene, loading, special camera) read the main camera's post effects again and
+-- copy everything once, held properties included.
+local function resync(v, main, why)
+    if not (cfg.post_effects and (not v.own or cfg.own_pfx or cfg.own_pfx_light)) then return end
+    local before = pfx_count(v)
+    build_pfx(v, main, (v.own and not cfg.own_pfx) and PFX_LIGHT or nil, true)
+    copy_pfx(v)
+    local n, held = pfx_count(v)
+    local d = S.pfx_diag[v.key] or { resyncs = 0 }
+    d.resyncs, d.comps, d.props, d.held, d.before, d.why = d.resyncs + 1, #(v.pfx or {}), n, held, before, why
+    S.pfx_diag[v.key] = d
+    log(string.format("view %s: post effects read again after %s: %d components, %d settings copied (%d before), %d held",
+        tostring(v.key), tostring(why), #(v.pfx or {}), n, before, held))
 end
 
 -- second sound listener (guitarguy1104's add_p2_listener, without the native Wwise routing)
@@ -839,6 +871,7 @@ local function suspend(why)
         for _, c in pairs(cams) do c.need_init = true end
     end
     st.suspended_by = why
+    S.resync_why = why
 end
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -855,6 +888,13 @@ local function turn_for(ch)
     st.turns = st.turns + 1
     return (c.yaw - clock.p1_yaw) * (cfg.turn_flip and -1 or 1)
 end
+-- player 2+'s view (V.ex[p]: its camera and transform) for a character, or nil
+local function view_for(ch)
+    if not (S.active and api and ch) then return nil end
+    local p = api.player_of and api.player_of(ch)
+    if not p or p < 2 then return nil end
+    return V.ex[p]
+end
 
 -- every player's view, for DPC's bars and cards: pixels, pose, field of view
 local function view_list()
@@ -869,7 +909,11 @@ local function setup(a)
     end
     api = a
     S.api = a
-    a.set_view_turn(turn_for, { mod = "DPC Split Screen", active = function() return S.active end })
+    -- 0.2.1-dev2: with DPC 0.9.179-dev27+ the camera angle every input processor reads is turned for that
+    -- character's player (below), so DPC leaves sticks going into a processor unturned
+    S.proc_on = (a.has and a.has("proc_angles")) and true or false
+    a.set_view_turn(turn_for, { mod = "DPC Split Screen", active = function() return S.active end,
+        processor_angles = S.proc_on })
     if a.set_view_list then a.set_view_list(view_list, { mod = "DPC Split Screen" }) end
     a.on("world_loading", function() S.world_loading = true end, { mod = "DPC Split Screen" })
     a.on("world_back", function() S.world_loading = false end, { mod = "DPC Split Screen" })
@@ -878,12 +922,221 @@ local function setup(a)
 end
 
 -- player 1's movement keeps reading the main camera's angle (guitarguy1104: a second camera can take it over)
+-- 0.2.1-dev2 (reported 2026-12-01: in split screen player 1's sticks turned player 2's chants): every input processor
+-- reads its character's camera angle through app.PlayerInputProcessorDetail.getCameraAngleRad (stick heading in
+-- calcInputAngleRad, the chant facing in updateInputAngle, processAimAction, processJump; decompile, 6 callers, all
+-- inside app.PlayerInputProcessor.update, which runs from Character.update / DPC's own calls on the main thread). While
+-- a processor of player 2+'s character runs, the angle is that player's view: the main angle plus turn_for (the same
+-- turn DPC used to put on their sticks).
+local proc = { ch = nil, n = 0, skips = 0 }
+S.proc = proc
+local function wrap_rad(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+-- 0.2.1-dev3 (found in a release check: player 2's chant still turned with player 1's right stick, his body
+-- snapped toward player 1's camera when the chant started, a gold ring sometimes lay on the ground): the angle above
+-- was not all a processor takes from the camera. Decompile: the lock-on that picks a spell's target and aim point
+-- (LockOnController.findTargetBasedOnCamera / checkTargetBasedOnCamera / isInRangeBasedOnCameraAxis / isInView,
+-- reached from PlayerInputProcessorDetail.updateLockOn, requestLocomotion, processCustomSkill and processNormalAttack,
+-- all inside app.PlayerInputProcessor.update) uses app.CameraManager._MainCameraControllers[0], whose get_Position /
+-- get_Rotation / get_AxisZ read its _Transform (+0x1b0) and whose screen checks use its <Camera> (+0x120): player 1's
+-- view. While a processor of player 2+'s character runs, those two fields point at that player's view camera and its
+-- transform, and are put back in the post-hook (and at the start of the next split update if a post-hook was missed).
+-- Checked live while paused: swapped, the controller's yaw read player 2's view (152.2, the same as main + turn);
+-- restored, 62.7 again.
+local swap = { n = 0, restores = 0, on = false, mc = nil, t0 = nil, c0 = nil }
+local view_of_player = view_for
+S.swap = swap
+local function main_ctrl()
+    local cm = sdk.get_managed_singleton("app.CameraManager")
+    local arr = cm and cm:get_field("_MainCameraControllers")
+    if not arr or arr:get_size() < 1 then return nil end
+    return arr:get_element(0)
+end
+local function swap_restore()
+    if not swap.on then return end
+    swap.on = false
+    pcall(function()
+        swap.mc:set_field("_Transform", swap.t0)
+        swap.mc:set_field("<Camera>k__BackingField", swap.c0)
+    end)
+    swap.restores = swap.restores + 1
+    swap.mc, swap.t0, swap.c0 = nil, nil, nil
+end
+S.swap_restore = swap_restore
+local function swap_to(ch)
+    if swap.on or not cfg.proc_view_swap then return false end
+    local v = view_of_player and view_of_player(ch)
+    if not (v and v.t and v.cam) then return false end
+    local mc = main_ctrl()
+    if not mc then return false end
+    local t0, c0 = mc:get_field("_Transform"), mc:get_field("<Camera>k__BackingField")
+    if not (t0 and c0) then return false end
+    swap.mc, swap.t0, swap.c0, swap.on = mc, t0, c0, true
+    mc:set_field("_Transform", v.t)
+    mc:set_field("<Camera>k__BackingField", v.cam)
+    swap.n = swap.n + 1
+    return true
+end
+-- 0.2.1-dev4 (live test 2026-12-01, split_chant_ab / split_chant_bisect_b / split_chant_aimfix_b): with the swap above,
+-- player 2's pawns chanted along player 2's view (A, C: 0 degrees off while player 1's camera turned), but the Arisen
+-- played by player 2 (B) still turned with player 1's camera. Bisected live: his facing changes inside app.Player.update.
+-- Decompile (0x4b0fd6f..0x4b10226): while he prepares a spell, Player.update takes CameraManager.getCameraForAim (the
+-- main camera's current controller's joint, not the controller's _Transform, so the swap does not reach it), puts an
+-- aim point 5 m past him along that camera's ray into <AimTargetUniversalPosition> (+0x7e0 has-value byte, +0x7e8 x/y/z
+-- doubles, universal coordinates) and sets TargetAngleCtrl.Front.AngleDeg to atan2 toward it. Measured live: his
+-- facing equalled that angle every frame; the distance past him was 5.0.
+-- Now, after Player.update, when the game aimed him this frame (his facing equals the angle to its point) and he is
+-- player 2+'s: the same point is rebuilt on that player's view (the distance past him taken from the game's own point)
+-- and written into the aim point and the facing. Live A/B: off, he followed player 1's camera through a 180 degree turn;
+-- on, he stayed on player 2's view (4 = 4) all the way.
+local aimfix = { n = 0, skips = 0, err = 0 }
+S.aimfix = aimfix
+local function hyaw(x, z) return math.deg(math.atan(x, z)) end
+local function wrapd(a) return (a + 180.0) % 360.0 - 180.0 end
+local function arisen_aim_fix()
+    if not (S.active and cfg.arisen_aim_own_view ~= false) or swap.on then return end
+    local cm = sdk.get_managed_singleton("app.CharacterManager")
+    local a = cm and cm:call("get_ManualPlayer")
+    local v = a and view_of_player(a)
+    if not (v and v.t) then return end
+    if a:read_byte(0x7e0) == 0 then return end
+    local tac = a:get_field("<TargetAngleCtrl>k__BackingField")
+    local front = tac and tac:get_field("Front")
+    if not front then return end
+    local fdeg = front:get_field("<AngleDeg>k__BackingField")
+    local tr = a:call("get_Transform")
+    local cl, cu = tr:call("get_Position"), tr:call("get_UniversalPosition")
+    if not (fdeg and cl and cu) then return end
+    local ox, oy, oz = cu.x - cl.x, cu.y - cl.y, cu.z - cl.z
+    local ax, ay, az = a:read_double(0x7e8) - ox, a:read_double(0x7f0) - oy, a:read_double(0x7f8) - oz
+    if math.abs(wrapd(hyaw(ax - cl.x, az - cl.z) - fdeg)) > 1.0 then aimfix.skips = aimfix.skips + 1; return end
+    local mc = main_ctrl()
+    if not mc then return end
+    local t0 = mc:get_field("_Transform")
+    -- the game's ray (the main camera) and the player's view, both through the controller's own getters
+    local mp, mf = mc:call("get_Position"), mc:call("get_AxisZ")
+    mc:set_field("_Transform", v.t)
+    local okv, vp, vf = pcall(function() return mc:call("get_Position"), mc:call("get_AxisZ") end)
+    mc:set_field("_Transform", t0)
+    if not (okv and vp and vf and mp and mf) then return end
+    local K = ((ax - mp.x) * mf.x + (ay - mp.y) * mf.y + (az - mp.z) * mf.z) - ((cl.x - mp.x) * mf.x + (cl.y - mp.y) * mf.y + (cl.z - mp.z) * mf.z)
+    local d2 = (cl.x - vp.x) * vf.x + (cl.y - vp.y) * vf.y + (cl.z - vp.z) * vf.z + K
+    local nx, ny, nz = vp.x + vf.x * d2, vp.y + vf.y * d2, vp.z + vf.z * d2
+    a:write_double(0x7e8, nx + ox); a:write_double(0x7f0, ny + oy); a:write_double(0x7f8, nz + oz)
+    front:set_field("<AngleDeg>k__BackingField", hyaw(nx - cl.x, nz - cl.z))
+    aimfix.n = aimfix.n + 1
+end
+do
+    local td = sdk.find_type_definition("app.Player")
+    local m = td and td:get_method("update")
+    if m then
+        sdk.hook(m, function(args) end, function(rv)
+            if S.active then
+                local ok = pcall(arisen_aim_fix)
+                if not ok then aimfix.err = aimfix.err + 1 end
+            end
+            return rv
+        end)
+    end
+end
+do
+    local td = sdk.find_type_definition("app.PlayerInputProcessor")
+    local m = td and td:get_method("update")
+    if m then
+        sdk.hook(m, function(args)
+            local stg = thread.get_hook_storage()
+            stg.ss_prev, stg.ss_set = proc.ch, true
+            proc.ch = nil
+            if S.fxswap and S.fxswap.on then -- 0.2.1-dev5: player 1's processor sees player 1's camera
+                pcall(function()
+                    local pip = sdk.to_managed_object(args[2])
+                    local ch = pip and (pip:get_field("<Chara>k__BackingField") or pip:call("get_Chara"))
+                    local p = ch and api and api.player_of and api.player_of(ch)
+                    if p == nil or p < 2 then
+                        S.fxswap.mc:set_field("<Camera>k__BackingField", S.fxswap.c0)
+                        stg.ss_fx_p1 = true
+                        S.fxswap.p1 = S.fxswap.p1 + 1
+                    end
+                end)
+            end
+            if S.active and S.proc_on then
+                local ok, ch = pcall(function()
+                    local pip = sdk.to_managed_object(args[2])
+                    return pip and (pip:get_field("<Chara>k__BackingField") or pip:call("get_Chara"))
+                end)
+                if ok then proc.ch = ch end
+                if ok and ch then
+                    local oks, did = pcall(swap_to, ch)
+                    if oks and did then stg.ss_swap = true elseif not oks then swap_restore(); st.errors = st.errors + 1 end
+                end
+            end
+        end, function(rv)
+            local stg = thread.get_hook_storage()
+            if stg.ss_swap then stg.ss_swap = nil; swap_restore() end
+            if stg.ss_fx_p1 then
+                stg.ss_fx_p1 = nil
+                if S.fxswap.on then pcall(function() S.fxswap.mc:set_field("<Camera>k__BackingField", S.fxswap.cam) end) end
+            end
+            if stg.ss_set then proc.ch, stg.ss_prev, stg.ss_set = stg.ss_prev, nil, nil end
+            return rv
+        end)
+    end
+end
+-- 0.2.1-dev5 (reported: in split screen the glow around an Arisen played by player 2 was turned by player 1's right stick). Decompile: the chant effect (HumanPrepareSpell.generateEffect / updateEffect, placed by
+-- getSpellEffectOffset, 0x987a30) takes its axes, for the manual player, from CameraManager._MainCameraControllers[0]
+-- .<Camera> (+0x120): player 1's view. That runs in the spell's behaviour-tree action, which must not be hooked from Lua.
+-- So, while the Arisen played by player 2+ is in a spell (EachTempStatus bit 36 or 37, now or last frame), the
+-- controller's <Camera> points at that player's view camera from before the behaviour update (UpdateBehavior) until
+-- before LateUpdateBehavior, where it is put back. Player 1's character's processor runs with the original camera.
+-- Switch: arisen_effect_own_view.
+
+local fx = { n = 0, restores = 0, p1 = 0, on = false, mc = nil, c0 = nil, cam = nil }
+S.fxswap = fx
+local function fx_restore()
+    if not fx.on then return end
+    fx.on = false
+    pcall(function() fx.mc:set_field("<Camera>k__BackingField", fx.c0) end)
+    fx.restores = fx.restores + 1
+    fx.mc, fx.c0, fx.cam = nil, nil, nil
+end
+local function in_spell(ch)
+    local ts = ch:get_field("<EachTempStatus>k__BackingField")
+    if not ts then return false end
+    local d, pd = ts:get_field("Data") or 0, ts:get_field("PrevData") or 0
+    local m = (1 << 36) | (1 << 37)
+    return ((d | pd) & m) ~= 0
+end
+re.on_pre_application_entry("UpdateBehavior", function()
+    fx_restore()
+    if not (S.active and cfg.arisen_effect_own_view ~= false) then return end
+    local ok, err = pcall(function()
+        local cm = sdk.get_managed_singleton("app.CharacterManager")
+        local a = cm and cm:call("get_ManualPlayer")
+        local v = a and view_of_player(a)
+        if not (v and v.cam) or not in_spell(a) then return end
+        local mc = main_ctrl()
+        local c0 = mc and mc:get_field("<Camera>k__BackingField")
+        if not c0 then return end
+        fx.mc, fx.c0, fx.cam, fx.on = mc, c0, v.cam, true
+        mc:set_field("<Camera>k__BackingField", v.cam)
+        fx.n = fx.n + 1
+    end)
+    if not ok then fx_restore(); st.errors = st.errors + 1 end
+end)
+re.on_pre_application_entry("LateUpdateBehavior", fx_restore)
 do
     local td = sdk.find_type_definition("app.PlayerInputProcessorDetail")
     local m = td and td:get_method("getCameraAngleRad")
     if m then
         sdk.hook(m, nil, function(rv)
-            if S.active and S.main_angle then st.angle_fix = st.angle_fix + 1; return sdk.float_to_ptr(S.main_angle) end
+            if S.active and S.main_angle then
+                st.angle_fix = st.angle_fix + 1
+                local a = S.main_angle
+                if proc.ch then
+                    local t = turn_for(proc.ch)
+                    if t then a = wrap_rad(a + t); proc.n = proc.n + 1 end
+                end
+                return sdk.float_to_ptr(a)
+            end
             return rv
         end)
     end
@@ -1015,6 +1268,7 @@ local function tick()
         st.suspended_by = "frame generation is on (turn it off in the graphics options)"
         return
     end
+    if swap.on then swap_restore(); swap.missed = (swap.missed or 0) + 1 end -- 0.2.1-dev3: a processor post-hook was missed
     local main = find_main()
     if not main then return end
     if V.matrix_ok == nil then
@@ -1027,6 +1281,11 @@ local function tick()
     if why then resume_t = 0.2; suspend(why); return end
     if resume_t > 0 then resume_t = resume_t - dt; return end
     st.suspended_by = nil
+    if S.resync_why then -- 0.2.1-dev1: back from a talk / cutscene / loading: views copy the main camera's look afresh
+        local why = S.resync_why
+        S.resync_why = nil
+        for _, v in pairs(V.ex) do local ok, e = pcall(resync, v, main, why); if not ok then log("resync failed: " .. tostring(e)) end end
+    end
 
     local r = main.t:call("get_Rotation")
     local mq = { r.x, r.y, r.z, r.w }
@@ -1266,7 +1525,20 @@ re.on_draw_ui(function()
     imgui.text(S.active and ("Split (" .. tostring(S.kind) .. ")") or ("One view" .. (st.suspended_by and (" (paused: " .. st.suspended_by .. ")") or (st.why_off and (" (" .. st.why_off .. ")") or ""))))
     imgui.text(string.format("frames %d, views made %d, stops %d, stick turns %d, angle fixes %d, kept drawn %d, errors %d",
         st.frames, st.starts, st.stops, st.turns, st.angle_fix, st.kept, st.errors))
+    imgui.text(string.format("View swaps for players 2+'s input: %d (restored %d, missed %d)", swap.n, swap.restores, swap.missed or 0))
+    c, cfg.proc_view_swap = imgui.checkbox("Players 2+'s lock-on and spell aim use their own view", cfg.proc_view_swap); ch = ch or c
+    c, cfg.arisen_aim_own_view = imgui.checkbox("The Arisen played by player 2+ aims his spells along that player's view", cfg.arisen_aim_own_view); ch = ch or c
+    c, cfg.arisen_effect_own_view = imgui.checkbox("... and his chant effect faces that player's view", cfg.arisen_effect_own_view ~= false); ch = ch or c
+    if S.fxswap then imgui.text(string.format("   chant effect frames %d, put back %d, player 1 processor %d", S.fxswap.n, S.fxswap.restores, S.fxswap.p1)) end
+    imgui.text(string.format("Arisen aim fixes: %d (skipped %d, errors %d)", aimfix.n, aimfix.skips, aimfix.err))
     if st.last_error then imgui.text_colored("Last error: " .. st.last_error, 0xFF6060FF) end
+    for key, v in pairs(V.ex) do -- 0.2.1-dev1: how much of the main view's look each view copies
+        local n, held = 0, 0
+        for _, e in ipairs(v.pfx or {}) do n = n + #e.props; held = held + #(e.held or {}) end
+        local d = S.pfx_diag[key]
+        imgui.text(string.format("View %s look: %d effects, %d settings copied, %d held%s", tostring(key), #(v.pfx or {}), n, held,
+            d and string.format(" (read again %d times, last after %s)", d.resyncs, tostring(d.why)) or ""))
+    end
     c, cfg.view_scale = imgui.slider_float("Render scale of players 2-4's views (from the next start)", cfg.view_scale, 0.5, 1.0, "%.2f"); ch = ch or c
     if S.iq then imgui.text("Image quality: " .. S.iq) end
     if S.ro_after then imgui.text("Player 2's output id: " .. S.ro_after .. ", hidden by " .. tostring(S.hide_method)) end

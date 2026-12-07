@@ -38,6 +38,8 @@ local TEST_ENEMIES = {
     { cid = "ch221001_00", name = "Asp (poison)" },
     { cid = "ch221002_00", name = "Rattler" },
     { cid = "ch222003_00", name = "Succubus (flying)" },
+    -- 0.9.179-dev105: wildlife is not in EnemyManager's list; its ring appears only when the game's lock-on picks it
+    { cid = "ch299031_A_00", name = "Pig (wildlife)" },
 }
 local TEST_ENEMY_NAMES = {}
 for i, e in ipairs(TEST_ENEMIES) do TEST_ENEMY_NAMES[i] = e.name end
@@ -58,6 +60,7 @@ local TEST_PRESETS = {
     { label = "Minotaur",          enemy = 10, count = 1, dist = 28.0, angle = 0,  still = false, note = "large charger" },
     { label = "Chimera",           enemy = 11, count = 1, dist = 28.0, angle = 0,  still = false, note = "large, three heads" },
     { label = "Griffin",           enemy = 12, count = 1, dist = 30.0, angle = 0,  still = false, note = "large flyer" },
+    { label = "Pig",               enemy = 23, count = 1, dist = 10.0, angle = 0,  still = false, note = "wildlife: ring only when the game picks it" },
     { label = "Golem",             enemy = 13, count = 1, dist = 30.0, angle = 0,  still = false, note = "large, weak points only" },
     { label = "Drake",             enemy = 14, count = 1, dist = 35.0, angle = 0,  still = false, note = "very large (dangerous)" },
     { label = "Saurians x3",       enemy = 6, count = 3, dist = 20.0, angle = 0,   still = false, note = "medium pack" },
@@ -107,6 +110,19 @@ local function test_mark(label)
     brain_event(s)
 end
 
+-- dev117, so enemies don't get stuck in the ground: put each unit on the ground with a physics ray straight down. dev120: that CRASHED the
+-- game (2026-12-06, flick lab spawning): every via.physics.System.castRay call from the spawner threw an engine
+-- exception (35 in a few seconds, "Exception thrown in REMethodDefinition::invoke"), and repeated caught engine
+-- exceptions end in an access violation (engine rule 20; it came in app.Gm80_009.updateNoAttackTimer). The same ray
+-- from a bridge eval had worked, so the cause is not understood: no rays in the spawner. Instead a unit starts 2.5 m
+-- above the anchor's height and drops onto the ground (live probe: rising ground was +0.7 to +1.3 m at 6 - 20 m);
+-- spec.height overrides it.
+
+local SPAWN_DROP = 2.5
+local function spawn_point(pos, fx, fz, dist, side, h)
+    return Vector3f.new(pos.x + fx * dist + fz * side, pos.y + (h or SPAWN_DROP), pos.z + fz * dist - fx * side)
+end
+
 -- spec = { enemy = index into TEST_ENEMIES (or cid = "ch..."), count, dist, angle (deg, + = right), still,
 --          around = "arisen" | "pawn" }
 local function spawn_test(spec)
@@ -131,7 +147,7 @@ local function spawn_test(spec)
     local dist, count = spec.dist or 14.0, math.max(1, math.min(8, spec.count or 1))
     for i = 1, count do
         local side = (i - (count + 1) / 2) * 2.5
-        local lp = Vector3f.new(pos.x + fx * dist + fz * side, pos.y + 0.5, pos.z + fz * dist - fx * side)
+        local lp = spawn_point(pos, fx, fz, dist, side, spec.height) -- dev120: dropped from 2.5 m, no rays
         local ok, err = pcall(function()
             local up = wos:call("toUniversalPosition", lp)
             local inst = sdk.create_instance("app.InstanceInfo"):add_ref()
@@ -149,7 +165,8 @@ local function spawn_test(spec)
         end)
         if not ok then log_msg("Test spawn error: " .. tostring(err)) end
     end
-    local s = string.format("Test spawn: %d x %s at %.0fm, %d deg%s", count, cid, dist, spec.angle or 0, spec.still and " (dummy)" or "")
+    -- dev127: %.0f, not %d (a fractional angle made string.format throw after the units were queued)
+    local s = string.format("Test spawn: %d x %s at %.0fm, %.0f deg%s", count, cid, dist, spec.angle or 0, spec.still and " (dummy)" or "")
     log_msg(s)
     brain_event(s)
     return true

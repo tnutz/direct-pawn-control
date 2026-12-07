@@ -41,22 +41,11 @@ local function get_job(human, chara)
     return 1
 end
 
--- Docs and working code disagree on the getter name (get_SkillContext vs get_HumanCustomSkillContext);
--- probe both once and cache whichever returns a context that answers getSkillID.
-local SKILL_CTX_GETTERS = { "get_SkillContext", "get_HumanCustomSkillContext" }
-local skill_ctx_getter = nil
+-- The skill context is get_SkillContext on 4.1 (get_HumanCustomSkillContext does not exist; asking for it raised a
+-- caught exception on every lookup while a Human had no context yet, e.g. during loads).
 local function get_skill_ctx(human)
     if not human then return nil end
-    if skill_ctx_getter then return call(human, skill_ctx_getter) end
-    for _, g in ipairs(SKILL_CTX_GETTERS) do
-        local sc = call(human, g)
-        if sc then
-            skill_ctx_getter = g
-            log_msg("Skill context getter resolved: " .. g)
-            return sc
-        end
-    end
-    return nil
+    return call(human, "get_SkillContext")
 end
 
 local function get_skills(human, job)

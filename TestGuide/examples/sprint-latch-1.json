@@ -1,0 +1,45 @@
+{
+ "id": "sprint-latch-1",
+ "title": "Played pawn keeps a tapped sprint like the Arisen (dev19)",
+ "intro": "About 3 min. A race between the Arisen and a played pawn. The on/off switch is not saved.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev19",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_sprint-latch-1.json",
+  "show": [
+   "ver",
+   "latch",
+   "dash"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "latch": "local D=_G.DPC_dbg; local R=D.R; local n=0; for _ in pairs(R.dash_latch or {}) do n=n+1 end; return string.format('sprint option %s (0 = press once), latch fix %s, taps latched %d, frames held %d, latched now %d', tostring(R.dash_opt and R.dash_opt()), tostring(D.cfg.native_sprint_latch ~= false), R.dash_latches or 0, R.dash_held_n or 0, n)",
+   "dash": "local st=_G.DPC_dbg.state; local function f(h) return h and tostring(h:get_field('<IsDash>k__BackingField')) or '-' end; local ah; pcall(function() ah=st.arisen_chara:call('get_Human') end); return 'sprinting: Arisen '..f(ah)..', played pawn '..f(st.pawn_human)"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.native_sprint_latch = true",
+   "text": "1/4 SETUP: reset scripts or restart first (needs 0.9.179-dev19). Co-op with a controller each (or solo on a pawn). Open ground. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.native_sprint_latch = true",
+   "text": "2/4 FIX ON: race again: both push forward, then each clicks the left stick ONCE and keeps pushing. Does the pawn keep up with the Arisen now? Let go of the stick: does the pawn stop sprinting? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.native_sprint_latch = false",
+   "text": "3/4 FIX OFF (compare): the same race. The pawn should drop back to a run again. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.native_sprint_latch = true",
+   "text": "4/4 Fix back on (it is the default). Tell Claude what you saw. End."
+  }
+ ]
+}

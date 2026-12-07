@@ -202,8 +202,13 @@ end
 
 -- Localized names are resolved on the game thread (get_skills) and only read here, so skill_name()
 -- is safe to call from the render thread.
-local LOC_NAMES = {}   -- HumanCustomSkillID -> localized name at its current level
+local LOC_NAMES = {}   -- HumanCustomSkillID -> localized name at its current level (the last one resolved)
 local LOC_LEVEL = {}   -- HumanCustomSkillID -> level the cached name was resolved at
+-- 0.9.179-dev44 (reported, split screen, Mage pawn and Sorcerer Arisen: holding L1 flickered between Flagration and High Flagration): the same id is named per vocation (id 24 Firestorm: Mage "Flagration", Sorcerer "High Flagration") and
+-- each character has its own level, so a cache by id alone was re-resolved by each card in turn and swapped. Also kept
+-- by job * 10000 + id.
+
+local LOC_NAMES_J, LOC_LEVEL_J = {}, {}
 local gui_name_job, gui_name_plain, gui_name_tried = nil, nil, false
 
 local function valid_name(v)
@@ -214,7 +219,9 @@ local function localize_skill(sc, job, id)
     if not cfg.localized_skill_names or type(id) ~= "number" or id == 0 or not sc then return end
     local lv = call(sc, "getCustomSkillLevel", id)
     if type(lv) ~= "number" or lv < 1 then lv = 1 end
-    if LOC_LEVEL[id] == lv then return end
+    local jk = (tonumber(job) or 0) * 10000 + id
+    if LOC_LEVEL_J[jk] == lv then return end
+    LOC_LEVEL_J[jk] = lv
     LOC_LEVEL[id] = lv
     if not gui_name_tried then
         gui_name_tried = true
@@ -233,14 +240,19 @@ local function localize_skill(sc, job, id)
             local ok, v = pcall(f, l)
             if ok and valid_name(v) then
                 LOC_NAMES[id] = v
+                LOC_NAMES_J[jk] = v
                 return
             end
         end
     end
 end
 
-local function skill_name(id)
+local function skill_name(id, job)
     if not id or id == 0 then return "(empty)" end
+    if cfg.localized_skill_names and job then
+        local n = LOC_NAMES_J[(tonumber(job) or 0) * 10000 + id]
+        if n then return n end
+    end
     if cfg.localized_skill_names and LOC_NAMES[id] then return LOC_NAMES[id] end
     local n = S.SKILL_NAMES[id]
     if n then return (n:gsub("^Job%d%d_", "")) end

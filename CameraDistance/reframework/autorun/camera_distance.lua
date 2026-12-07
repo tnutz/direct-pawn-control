@@ -20,7 +20,7 @@
 -- ==============================================================================
 
 local MOD_NAME = "Camera Distance & Framing"
-local MOD_VERSION = "2.9.20"
+local MOD_VERSION = "2.9.21"
 local CONFIG_FILE = "camera_distance_config.json"
 
 -- ==============================================================================
@@ -179,11 +179,21 @@ local DEFAULT_CONFIG = {
     coop_max_slide_speed = 3.0,      -- 2.9.17: metres a second the co-op sideways slide may move
     coop_crane_rate = 10.0,          -- 2.9.17: degrees a second the crane may rise
     coop_crane = true,               -- 2.9.15: co-op: rise and look down when a wall pushes the camera in
+    coop_aim_search = true,          -- 2.9.21-dev8: co-op (classic): move the aim point toward player 1 while the camera is in trouble at the middle
+    coop_ceiling = true,             -- 2.9.21-dev7: co-op: after the camera snaps in from far out, stop short of that distance for a while
+    coop_snap_smooth = true,         -- 2.9.21-dev6: co-op: something crossing the camera's line for a moment (a post) doesn't snap it in and out
+    coop_lift = true,                -- 2.9.21-dev3: co-op: when the ground pushes the camera in, raise the game's own camera angle until it is free
+    coop_lift_max_deg = 58.0,        -- 2.9.21-dev3: never lift past this much look-down (the game's own limit is 60)
+    coop_lift_rate = 0.5,            -- 2.9.21-dev3: right-stick strength of the lift (2026-12-06: 0.35 measured about 5 deg/s while it stopped every other frame)
+    coop_crane_split = false,        -- 2.9.21-dev1: crane also in DPC Split Screen (off: each player has a view; looking up
+                                     -- lowered the camera into the ground and the crane tilted it back down)
     coop_crane_per_m = 6.0,          -- 2.9.15: degrees of extra look-down per metre the wall took away
     coop_crane_max = 60.0,           -- 2.9.15: most extra look-down (degrees). 2.9.16: 25 (was 35). 2.9.18-dev5: 60, the value that played best
     coop_crane_view_max = 60.0,      -- 2.9.16: the crane never takes the view past this look-down (degrees). 2.9.18-dev5: 60, the value that played best
     coop_narrow_pull = 0.4,          -- 2.9.14: share of the co-op pull-back used on the Narrow camera (caves, corridors)
-    coop_narrow_fov = 8.0,           -- 2.9.14: degrees wider view on the Narrow camera in co-op instead
+    coop_narrow_fov = 8.0,
+    coop_wall_fov = true,            -- 2.9.21-dev3: a wall / tree pushes the camera in during co-op: widen the view to make up for it
+    coop_wall_fov_max = 20.0,        -- 2.9.21-dev3: at most this many degrees wider           -- 2.9.14: degrees wider view on the Narrow camera in co-op instead
     camera_log = true,               -- 2.9.14: log the game camera kinds seen (data/camera_types_log.json)
     coop_climb_extra = 6.0,          -- 2.9.13-dev2: metres further back while climbing in co-op (plus the co-op pull-back). dev6: 6 (matches the co-op camera)
     climb_extra = 0.0,               -- 2.9.13-dev2: metres further back while climbing, always
@@ -755,7 +765,7 @@ local function rift_check(now)
     end)
     if state.in_rift then
         state.coop_active = false
-        if not was then state.coop_extra, state.coop_shift_x, state.coop_shift_z = 0.0, 0.0, 0.0 end
+        if not was then state.coop_extra, state.coop_shift_x, state.coop_shift_z, state.coop_shift_y = 0.0, 0.0, 0.0, 0.0 end
     elseif was then
         state.coop_next_poll = 0 -- back out: read DPC's co-op status straight away
     end
@@ -901,7 +911,7 @@ local function reset_camera_to_vanilla()
     state.cur_height_y = 0.0
     state.cur_pitch_deg = 0.0
     state.cur_forward_lead = 0.0
-    state.coop_extra, state.coop_shift_x, state.coop_shift_z = 0.0, 0.0, 0.0
+    state.coop_extra, state.coop_shift_x, state.coop_shift_z, state.coop_shift_y = 0.0, 0.0, 0.0, 0.0
 end
 
 re.on_script_reset(function()
@@ -1057,7 +1067,7 @@ local function camera_tick()
     end)
     state.is_suspended, state.suspend_reason = check_suspend_state(player, cam_mgr, main_ctrl)
     state.aim_now = is_player_aiming(main_ctrl)
-    if not state.aim_now and not (config.fov_enabled) then
+    if not state.aim_now and not (config.fov_enabled) and not state.fov_was_overridden then
         -- remember the un-aimed FOV: the zoom limit never widens past it
         pcall(function()
             local f = sdk.get_primary_camera():call("get_FOV")
@@ -1098,7 +1108,7 @@ local function camera_tick()
 
     -- Couch co-op framing: pull back with the Arisen <-> pawn separation and shift toward the midpoint
     poll_coop_status(now)
-    local target_coop_extra, target_sx, target_sz = 0.0, 0.0, 0.0
+    local target_coop_extra, target_sx, target_sz, target_sy = 0.0, 0.0, 0.0, 0.0
     -- 2.9.20-dev3: a split-screen mod gives each player a view; framing both in one view would fight it
     local split_on = _G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true
     if config.coop_framing and state.coop_active and not state.is_suspended and player_pos and not split_on then
@@ -1177,6 +1187,16 @@ local function camera_tick()
                     local mx, my, mz = 0.0, 0.0, 0.0
                     for _, q in ipairs(all) do mx, my, mz = mx + q.x, my + q.y, mz + q.z end
                     mx, my, mz = mx / #all, my / #all, mz / #all
+                    -- 2.9.21-dev8 smarter aim: what matters is that all players see themselves with as much of the action as possible, not too high and steep, rather than a true midpoint. The aim point is on the line from
+                    -- player 1 (who stands in the open) to the middle of everyone, at state.aim_s (1 = the middle,
+                    -- 0 = player 1), and the distance is solved to frame everyone from that point. R.aim_search (below)
+                    -- steps it toward player 1 while the camera is in trouble there (pushed far in, or snapping in and
+                    -- out) and back toward the middle when it has been clear, remembering where a level was bad.
+
+
+                    local as = state.aim_s or 1.0
+                    state.aim_mid = { x = mx, z = mz } -- the players' middle: where a bad level is remembered (not the aim point, which moves with the level)
+                    mx, my, mz = player_pos.x + (mx - player_pos.x) * as, player_pos.y + (my - player_pos.y) * as, player_pos.z + (mz - player_pos.z) * as
                     local relc = {}
                     for _, q in ipairs(all) do relc[#relc + 1] = { dx = q.x - mx, dz = q.z - mz, dy = my - q.y } end
                     local ce = config.coop_classic_extra or 6.0
@@ -1188,6 +1208,10 @@ local function camera_tick()
                     })
                     r.extra = math.min(config.coop_fit_cap or 30.0, r.extra + ce)
                     r.sx, r.sz, r.cs = mx - player_pos.x, mz - player_pos.z, 0.0
+                    -- 2.9.21-dev5: the aim point also goes to the players' middle height. It stayed at player 1's
+                    -- height, so with player 2 up a slope the middle point sat inside the hillside (bridge 2026-12-06:
+                    -- camera pinned at the game's 1.5 m minimum, the view from under the ground).
+                    target_sy = my - player_pos.y
                     target_pitch_deg = target_pitch_deg + (config.coop_classic_pitch or 5.0)
                     target_height_y = target_height_y + (config.coop_classic_height or 1.5)
                 else
@@ -1249,10 +1273,81 @@ local function camera_tick()
     local shift_alpha = (state.initialized and dt) and (1.0 - math.exp(-(config.coop_shift_speed or 8.0) * dt)) or alpha
     state.coop_shift_x = lerp(state.coop_shift_x, target_sx, shift_alpha)
     state.coop_shift_z = lerp(state.coop_shift_z, target_sz, shift_alpha)
+    state.coop_shift_y = lerp(state.coop_shift_y or 0.0, target_sy, shift_alpha)
+    -- 2.9.21-dev8 aim search (replaces dev5's slide back): levels of state.aim_s, the share of the way from player 1
+    -- to the middle of everyone. Trouble = pushed in by more than 2.5 m, or 2+ snaps in (over 1 m in one update)
+    -- within 3 s. Trouble for 0.4 s: one level toward player 1 (and that level is remembered as bad at that spot for
+    -- 60 s or until the players' middle moves 4 m; cam_world showed 15 s gave a retry snap). Clear for 2 s: one level back toward the middle, unless remembered bad.
+    -- state.aim_s moves to its level at 1.0 a second (smooth; the slide speed cap still applies).
+    do
+        local LV = { 1.0, 0.66, 0.33, 0.0 }
+        local now = os.clock()
+        local A = state.aim or { lv = 1, bad = {} }
+        state.aim = A
+        if not (state.coop_active and config.coop_style == "classic" and config.coop_aim_search ~= false) then
+            A.lv, A.trouble_t, A.clear_t = 1, nil, nil
+        else
+            local snaps = 0
+            for _, t in ipairs(state.snap_times or {}) do if now - t < 3.0 then snaps = snaps + 1 end end
+            local fresh = now - (state.cam_meas_t or 0) < 0.3
+            -- (dev8: also when the ceiling keeps the camera short of what framing everyone needs: the cam_world model
+            -- showed the ceiling alone left the aim in the middle and snapped again whenever the cap ran out)
+            local short = math.max(state.crane_lost or 0.0, (state.crane_asked or 0.0) - (state.crane_d or 99.0))
+            local trouble = fresh and ((state.crane_hit and short > 2.5) or snaps >= 2 or state.ceil_short == true)
+            local pog = state.aim_mid
+            local function bad_at(lv)
+                for k = #A.bad, 1, -1 do
+                    local b = A.bad[k]
+                    local mv = (pog and b.pog) and math.sqrt((pog.x - b.pog.x) ^ 2 + (pog.z - b.pog.z) ^ 2) or 0.0
+                    if now - b.t > 60.0 or mv > 4.0 then table.remove(A.bad, k) elseif b.lv == lv then return true end
+                end
+                return false
+            end
+            if trouble then
+                A.clear_t = nil
+                A.trouble_t = A.trouble_t or now
+                -- dev9 (camera lab, column_walk: player 1 off screen for 2 s while the search stepped down one level
+                -- at a time): pinned hard (game distance under 2.2 m, over 5 m lost) goes straight to player 1 after
+                -- 0.2 s, every level between remembered bad
+                -- (dev11: against the distance asked, not the learned one: from a camera that started pinned the learned
+                -- distance is the pinned one, so "lost" read 0 and the search stepped down slowly; camera lab)
+                local severe = (state.crane_d or 99.0) < 2.2 and ((state.crane_asked or 0.0) - (state.crane_d or 0.0)) > 5.0
+                if severe and now - A.trouble_t > 0.2 and A.lv < #LV then
+                    for lv = A.lv, #LV - 1 do A.bad[#A.bad + 1] = { lv = lv, t = now, pog = pog and { x = pog.x, z = pog.z } or nil } end
+                    A.lv, A.trouble_t, A.escape_t = #LV, now, now
+                    state.snap_times = {}
+                    state.ceil_d = nil -- dev9: the cap was found at the old aim point
+                    A.steps = (A.steps or 0) + 1
+                elseif now - A.trouble_t > 0.4 and A.lv < #LV then
+                    A.bad[#A.bad + 1] = { lv = A.lv, t = now, pog = pog and { x = pog.x, z = pog.z } or nil }
+                    A.lv, A.trouble_t, A.escape_t = A.lv + 1, now, now
+                    state.snap_times = {}
+                    state.ceil_d = nil -- dev9: the cap was found at the old aim point
+                    A.steps = (A.steps or 0) + 1
+                end
+            else
+                A.trouble_t = nil
+                A.clear_t = A.clear_t or now
+                if now - A.clear_t > 2.0 and A.lv > 1 and not bad_at(A.lv - 1) then
+                    A.lv, A.clear_t = A.lv - 1, now
+                end
+            end
+        end
+        local tgt = LV[A.lv] or 1.0
+        local cur = state.aim_s or 1.0
+        local stp = ((tgt < cur) and 3.0 or 1.0) * (dt or 0.016) -- dev9: out of trouble at 3 a second, back at 1
+        if math.abs(tgt - cur) <= stp then cur = tgt elseif tgt > cur then cur = cur + stp else cur = cur - stp end
+        state.aim_s = cur
+    end
     if dt and dt > 0 and config.coop_calm ~= false then
         local mp = (config.coop_max_pull_speed or 3.0) * dt
         state.coop_extra = prev_extra + math.max(-mp, math.min(mp, state.coop_extra - prev_extra))
-        local ms = (config.coop_max_slide_speed or 3.0) * dt
+        -- dev10 (camera lab: the aim reached player 1 in 0.25 s but the aim point crawled there at 3 m/s, so player 1
+        -- sat off the edge of a close, pushed-in camera for 2 s): for 2 s after the aim search steps toward player 1,
+        -- the aim point may slide at 15 m/s
+        local slide = config.coop_max_slide_speed or 3.0
+        if state.aim and state.aim.escape_t and os.clock() - state.aim.escape_t < 2.0 then slide = math.max(slide, 15.0) end
+        local ms = slide * dt
         local dx, dz = state.coop_shift_x - prev_sx, state.coop_shift_z - prev_sz
         local dl = math.sqrt(dx * dx + dz * dz)
         if dl > ms then state.coop_shift_x, state.coop_shift_z = prev_sx + dx / dl * ms, prev_sz + dz / dl * ms end
@@ -1261,10 +1356,38 @@ local function camera_tick()
     -- 1. Apply Native DistanceOffset to app.CameraManager
     pcall(function()
         local ex = config.native_offsets and (state.cur_extra_dist or 0.0) or 0.0
-        cam_mgr:call("set_DistanceOffset", state.cur_native_dist + state.coop_extra + ex)
+        local off = state.cur_native_dist + state.coop_extra + ex
+        -- 2.9.21-dev7: not past a distance where the co-op camera just snapped in (state.ceil_d, set in onUpdate)
+        state.ceil_short = false
+        if state.ceil_d and state.coop_active and type(state.ceil_base) == "number" then
+            local capped = math.min(off, math.max(0.0, state.ceil_d - state.ceil_base))
+            state.ceil_short = off - capped > 1.0 -- dev8: framing wants more than the cap: trouble for the aim search
+            off = capped
+        end
+        cam_mgr:call("set_DistanceOffset", off)
     end)
 
     -- 2. Apply Optional FOV Override to Primary Camera
+    -- 2.9.21-dev3 (reported: the co-op camera did not keep player 2 on screen with plenty of room; the bridge showed a
+    -- tree behind it had pushed it 4.7 m closer, and the crane's look-down does not help a player off to the side).
+    -- While the camera is pushed in, widen the view so that the width seen at the players matches the distance lost:
+    -- tan(new/2) = tan(old/2) * expected / actual. Widens at the transition speed, narrows back over about a second.
+    do
+        local want = 0.0
+        local split = _G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true
+        if config.coop_wall_fov ~= false and state.coop_active and not state.is_suspended and not split and not state.aim_now
+           and not config.fov_enabled and state.vanilla_fov and state.crane_hit and (state.crane_lost or 0) > 0.3 and (state.crane_d or 0) > 0.5
+           and not (config.coop_lift ~= false and (state.cam_up or 90.0) < (config.coop_lift_max_deg or 58.0) - 2.0 and not state.lift_at_limit) then
+            local v = math.rad(state.vanilla_fov)
+            local f = (state.crane_d + state.crane_lost) / state.crane_d
+            want = math.deg(2.0 * math.atan(math.tan(v * 0.5) * f)) - state.vanilla_fov
+            want = math.max(0.0, math.min(config.coop_wall_fov_max or 20.0, want))
+        end
+        local cur = state.wall_fov or 0.0
+        local a = (want > cur) and alpha or (dt and (1.0 - math.exp(-1.5 * dt)) or alpha)
+        state.wall_fov = lerp(cur, want, a)
+        if state.wall_fov < 0.05 and want == 0.0 then state.wall_fov = 0.0 end
+    end
     local pri_cam = sdk.get_primary_camera()
     if pri_cam then
         pcall(function() -- 2.9.0: horizontal right / forward of the camera, for the native preset offsets
@@ -1293,9 +1416,11 @@ local function camera_tick()
                 state.cur_fov = lerp(state.cur_fov, target_fov, alpha)
                 pri_cam:call("set_FOV", state.cur_fov)
                 state.fov_was_overridden = true
-            elseif state.narrow and not state.is_suspended and (config.coop_narrow_fov or 0) > 0 and state.vanilla_fov then
+            elseif state.vanilla_fov and not state.is_suspended and ((state.narrow and (config.coop_narrow_fov or 0) > 0) or (state.wall_fov or 0) > 0.05) then
                 -- 2.9.14: co-op in a Narrow camera (caves): a little wider instead of the full pull-back
-                state.cur_fov = lerp(state.fov_was_overridden and state.cur_fov or state.vanilla_fov, state.vanilla_fov + config.coop_narrow_fov, alpha)
+                -- 2.9.21-dev3: likewise while a wall or tree pushes the co-op camera in (state.wall_fov, below)
+                local add = math.max(state.narrow and (config.coop_narrow_fov or 0) or 0.0, state.wall_fov or 0.0)
+                state.cur_fov = lerp(state.fov_was_overridden and state.cur_fov or state.vanilla_fov, state.vanilla_fov + add, alpha)
                 pri_cam:call("set_FOV", state.cur_fov)
                 state.fov_was_overridden = true
             elseif state.fov_was_overridden and state.vanilla_fov then
@@ -1323,6 +1448,90 @@ end)
 --      Extra Distance (Z), Forward Lead, and RTS Orbital Pitch using local via.vec3
 --      pivot (get_TargetPosition / get_Pog) and explicit (.x, .y, .z, .w) fields.
 -- ==============================================================================
+
+-- 2.9.21-dev3 co-op lift (bridge, 2026-12-05: turned all the
+-- way round the camera stayed 3.2-6.1 m from the players with 11.5 m asked, about 15 degrees above them; tilted to look
+-- down 55-60 degrees it came free at 11.35 m). The ground behind a low camera pushes it in, and the crane only tilts the
+-- pose the game already shortened. So, in co-op, while the camera is pushed in, the game's own camera is turned to look
+-- further down, through the right stick's vertical axis (as a player would), until it is free or at coop_lift_max_deg.
+-- Once free for 1.5 s it eases back by the amount it lifted, and stops easing (keeping that angle) the moment the
+-- ground pushes in again. A player moving the camera up or down himself takes over (the lift owed is forgotten).
+local function lift_hook()
+    local td = sdk.find_type_definition("app.PlayerInputProcessor")
+    local m = td and td:get_method("update")
+    if not m then return end
+    sdk.hook(m, function(args) end, function(retval)
+        if not (config.enabled and config.coop_lift ~= false and state.coop_active) then state.lift_owed = 0.0 return retval end
+        local now = os.clock()
+        if state.lift_frame == now then return retval end
+        state.lift_frame = now
+        local dt = math.min(0.1, math.max(0.0, now - (state.lift_t or now)))
+        state.lift_t = now
+        local split = _G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true
+        if split or state.is_suspended or state.aim_now or not state.cam_up or now - (state.cam_meas_t or 0) > 0.3 then
+            state.lift_y, state.lift_clear_t = 0.0, nil
+            return retval
+        end
+        pcall(function()
+            local pl = get_manual_player()
+            local inp = pl and pl:call("get_Input")
+            if not inp then return end
+            if inp:get_field("<IsMouseMovedInFrame>k__BackingField") then return end
+            local cur = inp:get_field("<AxisR>k__BackingField")
+            local cx, cy = 0.0, 0.0
+            if cur then cx, cy = cur.x + 0.0, cur.y + 0.0 end
+            -- 2026-12-06 recorder: the AxisR read here can still hold what the lift wrote last frame, so the lift took its
+            -- own push for a player tilting the camera and stopped every other frame (owed reset, almost no lift).
+            -- A player's tilt is a vertical value that isn't the lift's own last write.
+            local mine = state.lift_wrote and math.abs(cy - state.lift_wrote) < 0.05
+            state.lift_wrote = nil
+            if math.abs(cy) > 0.2 and not mine then state.lift_owed, state.lift_y = 0.0, 0.0 return end -- the player is tilting it
+            if mine then cy = 0.0 end
+            local rate = config.coop_lift_rate or 0.5
+            if rate == 0.35 then rate = 0.5 end -- dev4: the dev3 default, saved into configs
+            local maxd = config.coop_lift_max_deg or 58.0
+            local blocked = state.crane_hit and (state.crane_lost or 0.0) > 0.5
+            local y = 0.0
+            if blocked then
+                state.lift_clear_t = nil
+                if state.lift_y and state.lift_y > 0 and not state.lift_undo then state.lift_owed = 0.0 end -- easing back met the ground: stay here
+                -- 2026-12-06 recorder: the game's own pitch stops near -0.62 rad (about 41 degrees above the players), short
+                -- of coop_lift_max_deg, and the lift kept pushing there for ever (so the crane and the wider view never
+                -- came in). At the limit = lifting for 0.5 s with the angle up less than 1 degree.
+                if state.lift_y and state.lift_y < 0 then
+                    state.lift_chk_t = state.lift_chk_t or now
+                    state.lift_chk_up = state.lift_chk_up or state.cam_up
+                    if now - state.lift_chk_t >= 0.5 then
+                        state.lift_at_limit = (state.cam_up - state.lift_chk_up) < 1.0
+                        state.lift_chk_t, state.lift_chk_up = now, state.cam_up
+                    end
+                end
+                -- 2.9.21-dev5: pinned at the minimum (the aim point is in something: the pog slide handles that), or
+                -- lifting got nowhere: put back what was lifted rather than leave the camera staring at the ground
+                -- (reported: the camera stared at the ground; pitch -1.0 rad at 1.5 m).
+                local pinned = (state.crane_d or 99.0) < 2.2
+                state.lift_undo = false
+                if (pinned or state.lift_at_limit) and (state.lift_owed or 0.0) > 0.0 then
+                    y = rate
+                    state.lift_undo = true
+                    state.lift_owed = math.max(0.0, state.lift_owed - rate * dt)
+                elseif not pinned and state.cam_up < maxd and not state.lift_at_limit then
+                    y = -rate; state.lift_owed = (state.lift_owed or 0.0) + rate * dt
+                end
+            else
+                state.lift_at_limit, state.lift_chk_t, state.lift_chk_up = false, nil, nil
+                state.lift_clear_t = state.lift_clear_t or now
+                if (state.lift_owed or 0.0) > 0.0 and now - state.lift_clear_t > 1.5 then
+                    y = rate * 0.5
+                    state.lift_owed = math.max(0.0, state.lift_owed - y * dt)
+                end
+            end
+            state.lift_y = y
+            if y ~= 0.0 then inp:set_field("<AxisR>k__BackingField", Vector2f.new(cx, y)); state.lift_wrote = y end
+        end)
+        return retval
+    end)
+end
 
 local function install_camera_controller_hooks()
     local td = sdk.find_type_definition("app.MainCameraController")
@@ -1382,7 +1591,7 @@ local function install_camera_controller_hooks()
         sdk.hook(pog_m, function(args)
             thread.get_hook_storage().pog_ctrl = sdk.to_managed_object(args[2])
         end, function(retval)
-            local sx, sz, sy = state.coop_shift_x, state.coop_shift_z, 0.0
+            local sx, sz, sy = state.coop_shift_x, state.coop_shift_z, state.coop_shift_y or 0.0
             -- 2.9.0: the preset offsets ride on the same native slide. Shoulder = camera right, lead = camera
             -- forward (both horizontal, from last frame's camera), height = world up.
             if config.native_offsets then
@@ -1390,7 +1599,7 @@ local function install_camera_controller_hooks()
                 local rx, rz, fx, fz = state.cam_rx or 0.0, state.cam_rz or 0.0, state.cam_fx or 0.0, state.cam_fz or 0.0
                 sx = sx + rx * sh + fx * ld
                 sz = sz + rz * sh + fz * ld
-                sy = state.cur_height_y or 0.0
+                sy = sy + (state.cur_height_y or 0.0)
             end
             if not config.enabled or (math.abs(sx) < 0.001 and math.abs(sz) < 0.001 and math.abs(sy) < 0.001) then return retval end
             pcall(function()
@@ -1447,7 +1656,16 @@ local function install_camera_controller_hooks()
             pcall(function()
                 local o = thread.get_hook_storage().upd_ctrl
                 local want = 0.0
-                if o and config.coop_crane ~= false and state.coop_active and not state.is_suspended then
+                -- 2.9.21-dev1: not in split screen (reported: player 1's camera did not look up as far as it should, and a dip
+                -- in front of a Cyclops). The crane was built for one shared view; with a view each it fights the player.
+                local split = _G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true
+                state.crane_split_off = split and config.coop_crane_split ~= true
+                -- 2.9.21-dev3: the wall measurement also feeds the wider view (coop_wall_fov), so it runs when either is on
+                local measure = config.coop_crane ~= false or config.coop_wall_fov ~= false or config.coop_lift ~= false
+                if not (o and measure and state.coop_active and not state.is_suspended and not state.crane_split_off) then
+                    state.crane_lost, state.crane_hit = 0.0, false
+                end
+                if o and measure and state.coop_active and not state.is_suspended and not state.crane_split_off then
                     local P, G = o:get_field("_Position"), o:get_field("_Pog")
                     if P and G then
                         local d = math.sqrt((P.x - G.x) ^ 2 + (P.y - G.y) ^ 2 + (P.z - G.z) ^ 2)
@@ -1456,9 +1674,88 @@ local function install_camera_controller_hooks()
                         if not hit or not state.crane_expect then
                             state.crane_expect = state.crane_expect and (state.crane_expect + (d - state.crane_expect) * 0.1) or d
                         end
-                        local lost = hit and math.max(0.0, (state.crane_expect or d) - d) or 0.0
+                        -- 2.9.21-dev3: the learned distance only updates while nothing blocks the camera, so after a long
+                        -- block it was stale (bridge, 2026-12-05: 24.9 m "lost" with 11.5 m asked and 4.2 m got; crane at
+                        -- its 60 deg cap). Never more than the distance asked for: BaseDistance + DistanceOffset.
+                        local asked = nil
+                        pcall(function()
+                            local bd = o:call("get_BaseDistance")
+                            local cmg = get_camera_manager()
+                            local off = cmg and cmg:call("get_DistanceOffset") or 0.0
+                            if type(bd) == "number" and type(off) == "number" then asked = bd + off end
+                        end)
+                        state.crane_asked = asked -- dev11: for the aim search's "pinned hard"
+                        local expect = state.crane_expect or d
+                        if asked and asked > 0.5 and expect > asked then expect = asked; state.crane_expect = asked end
+                        local lost = hit and math.max(0.0, expect - d) or 0.0
                         state.crane_lost = lost
-                        want = math.min(config.coop_crane_max or 60.0, lost * (config.coop_crane_per_m or 6.0))
+                        state.crane_d = d
+                        state.cam_up = math.deg(math.asin(math.max(-1.0, math.min(1.0, (P.y - G.y) / math.max(0.01, d)))))
+                        state.cam_meas_t = os.clock()
+                        -- 2.9.21-dev6 (reported: the camera snaps in and back when a player walks past a post): the game
+                        -- pulls the camera in at once whenever something crosses the line to the aim point, and lets it
+                        -- out again as soon as it is clear. A post passing through gives a snap in and a snap back. Now a
+                        -- new block is held for 0.35 s (a post is gone by then), then the camera eases in at 6 m/s; it
+                        -- goes back out at the game's own pace. Placed along the same line, restored before the next
+                        -- update (state.pitch_saved), shared screen co-op only.
+                        -- 2.9.21-dev7 (reported: the camera pulsed in and out; bridge, snap smoothing off: out to 15.4 m,
+                        -- a snap to the 1.5 m minimum, out again, every 1.5 s, with 17.7 m asked). Something sits just
+                        -- inside the distance asked; reaching it throws the camera all the way in. After such a snap
+                        -- (more than 4 m in one update from over 6 m) the distance asked is capped 1.5 m short of where
+                        -- it snapped, until the aim point moves 3 m (dev8: no longer also after 10 s).
+                        do
+                            local nowC = os.clock()
+                            local prev = state.raw_d_prev
+                            state.raw_d_prev = d
+                            state.last_pog = { x = G.x, y = G.y, z = G.z }
+                            if prev and d < prev - 1.0 then -- 2.9.21-dev8: a snap in, for the aim search
+                                state.snap_times = state.snap_times or {}
+                                table.insert(state.snap_times, nowC)
+                                state.snap_n = (state.snap_n or 0) + 1
+                                if #state.snap_times > 8 then table.remove(state.snap_times, 1) end
+                            end
+                            if config.coop_ceiling ~= false and prev and prev > 6.0 and d < prev - 4.0 then
+                                local c = prev - 1.5
+                                if not state.ceil_d or c < state.ceil_d then state.ceil_d = c end
+                                state.ceil_t, state.ceil_pog = nowC, { x = G.x, y = G.y, z = G.z }
+                                state.ceil_n = (state.ceil_n or 0) + 1
+                            end
+                            if state.ceil_d then
+                                local cp = state.ceil_pog
+                                local mv = cp and math.sqrt((G.x - cp.x) ^ 2 + (G.z - cp.z) ^ 2) or 99.0
+                                if mv > 3.0 then state.ceil_d = nil end -- dev8: not on a timer (cam_world: a snap every 10 s)
+                            end
+                            pcall(function() state.ceil_base = o:call("get_BaseDistance") end)
+                        end
+                        if config.coop_snap_smooth ~= false then
+                            local nowS = os.clock()
+                            local dts = math.min(0.1, math.max(0.0, nowS - (state.snap_t or nowS)))
+                            state.snap_t = nowS
+                            local ds = state.snap_d or d
+                            if d >= ds - 0.05 then
+                                ds, state.snap_hold = d, nil
+                            else
+                                state.snap_hold = state.snap_hold or nowS
+                                if nowS - state.snap_hold > 0.35 then ds = math.max(d, ds - 6.0 * dts) end
+                            end
+                            state.snap_d = ds
+                            if ds > d + 0.05 and d > 0.01 then
+                                local mc = o:call("get_MainCameraController")
+                                if not (mc and mc:get_field("_Role") ~= 0) then
+                                    state.pitch_saved = { addr = o:get_address(), pos = o:get_field("_Position"), rot = o:get_field("_Rotation") }
+                                    local k = ds / d
+                                    local np = o:get_field("_Position")
+                                    np.x, np.y, np.z = G.x + (P.x - G.x) * k, G.y + (P.y - G.y) * k, G.z + (P.z - G.z) * k
+                                    o:set_field("_Position", np)
+                                    state.snap_held_n = (state.snap_held_n or 0) + 1
+                                end
+                            end
+                        end
+                        -- 2.9.21-dev3: with the lift on, the crane only helps once the lift is at its limit
+                        local lift_left = config.coop_lift ~= false and state.cam_up < (config.coop_lift_max_deg or 58.0) - 2.0 and not state.lift_at_limit
+                        if config.coop_crane ~= false and not lift_left then
+                            want = math.min(config.coop_crane_max or 60.0, lost * (config.coop_crane_per_m or 6.0))
+                        end
                     end
                 end
                 -- 2.9.17: calmer crane: a wall has to stay for 0.4 s before it rises, and it turns at most
@@ -1475,6 +1772,7 @@ local function install_camera_controller_hooks()
                 cur = cur + step
                 if cur < 0.05 and want == 0.0 then cur = 0.0 end
                 state.crane_deg = cur
+                if state.crane_split_off then state.crane_deg, state.crane_since = 0.0, nil end -- at once, not eased out
             end)
             -- 2.9.16: never past a steep look-down. Against a tight wall the crane plus the game's own pitch went near
             -- straight down and the view flipped while turning (seen in screenshots). The crane only adds up to
@@ -1506,7 +1804,8 @@ local function install_camera_controller_hooks()
                 local rx, ry, rz = P.x - G.x, P.y - G.y, P.z - G.z
                 if rx * rx + ry * ry + rz * rz > 2500.0 then return end -- not local coordinates
                 -- separate copies (get_field returns a new value each call), so no constructor-order questions
-                state.pitch_saved = { addr = o:get_address(), pos = o:get_field("_Position"), rot = o:get_field("_Rotation") }
+                -- 2.9.21-dev6: keep the game's own pose if the snap smoothing already saved it this frame
+                state.pitch_saved = state.pitch_saved or { addr = o:get_address(), pos = o:get_field("_Position"), rot = o:get_field("_Rotation") }
                 -- the same orbit as the old joint path: keep the horizontal back distance and side offset,
                 -- rotate (back, up) by the pitch, then post-multiply the rotation by local X (-pitch)
                 local qx, qy, qz, qw = q.x, q.y, q.z, q.w
@@ -1792,6 +2091,7 @@ local function install_camera_controller_hooks()
 end
 
 pcall(install_camera_controller_hooks)
+pcall(lift_hook)
 
 -- ==============================================================================
 -- ImGui User Interface
@@ -1987,6 +2287,15 @@ re.on_pre_application_entry("LateUpdateBehavior", function()
     local ok, err = pcall(lens_vignette_tick)
     if not ok and not lv.err then lv.err = tostring(err) end
 end)
+-- 2.9.21-dev2 (reported in shared-screen co-op: casting as the Arisen pulled the camera in and darkened the edges; camera
+-- recorder 2026-12-05: during the spell aim camera (control type 7) and some combat framing the angles read the game's
+-- 10-35 every frame although this sets them in LateUpdateBehavior: the game puts its own back later in the frame).
+-- Set again right before rendering, after the game's camera update.
+re.on_pre_application_entry("BeginRendering", function()
+    if (config.lens_vignette or 3) == 1 and not lv.applied then return end
+    local ok, err = pcall(lens_vignette_tick)
+    if not ok and not lv.err then lv.err = tostring(err) end
+end)
 re.on_script_reset(function()
     if lv.tm and lv.orig and lv.applied then
         pcall(function()
@@ -2121,6 +2430,16 @@ re.on_draw_ui(function()
                 changed = changed or ck
             end
             -- 2.9.15
+            ck, config.coop_snap_smooth = imgui.checkbox("Something crossing the view for a moment (a post) doesn't snap the camera in", config.coop_snap_smooth ~= false)
+            changed = changed or ck
+            ck, config.coop_lift = imgui.checkbox("When the ground pushes the camera in, tilt it to look further down until it is free", config.coop_lift ~= false)
+            changed = changed or ck
+            if config.coop_lift ~= false then
+                ck, config.coop_lift_max_deg = imgui.slider_float("   at most (deg look-down)", config.coop_lift_max_deg or 58.0, 20.0, 60.0, "%.0f")
+                changed = changed or ck
+                imgui.text(string.format("   now: camera %.0f deg above the players, %s", state.cam_up or 0.0,
+                    (state.lift_y or 0) < 0 and "lifting" or ((state.lift_y or 0) > 0 and "easing back" or "steady")))
+            end
             ck, config.coop_crane = imgui.checkbox("Against walls: rise and look down instead (crane)", config.coop_crane ~= false)
             changed = changed or ck
             if config.coop_crane ~= false then
@@ -2132,6 +2451,9 @@ re.on_draw_ui(function()
                 changed = changed or ck
                 ck, config.coop_crane_view_max = imgui.slider_float("   Never look down more than (deg)", config.coop_crane_view_max or 60.0, 30.0, 80.0, "%.0f")
                 changed = changed or ck
+                ck, config.coop_crane_split = imgui.checkbox("   Also in split screen", config.coop_crane_split == true)
+                changed = changed or ck
+                if state.crane_split_off then imgui.text("   (off now: split screen)") end
                 imgui.text(string.format("   wall: %s, %.1f m taken, +%.0f deg now (view %.0f deg down)", state.crane_hit and "yes" or "no", state.crane_lost or 0.0, state.crane_deg or 0.0, state.crane_view or 0.0))
             end
             -- 2.9.14
@@ -2139,6 +2461,13 @@ re.on_draw_ui(function()
             changed = changed or ck
             ck, config.coop_narrow_fov = imgui.slider_float("Caves / corridors: wider view instead (deg)", config.coop_narrow_fov or 8.0, 0.0, 20.0, "%.0f")
             changed = changed or ck
+            ck, config.coop_wall_fov = imgui.checkbox("Wider view while a wall or tree pushes the camera in", config.coop_wall_fov ~= false)
+            changed = changed or ck
+            if config.coop_wall_fov ~= false then
+                ck, config.coop_wall_fov_max = imgui.slider_float("   at most (deg wider)", config.coop_wall_fov_max or 20.0, 0.0, 40.0, "%.0f")
+                changed = changed or ck
+                imgui.text(string.format("   now: %.1f deg wider", state.wall_fov or 0.0))
+            end
             imgui.text("   Game camera now: " .. tostring(CT_NAMES[state.ctype or -1] or state.ctype) .. (state.narrow and " (narrow: less pull-back, wider view)" or ""))
         end
         imgui.separator()
@@ -2502,5 +2831,19 @@ _G.CameraDistance_API = {
         return false
     end,
     in_combat = function() return state.is_in_combat == true end,
+    -- 2.9.21-dev1: the crane's state, for tests: extra look-down (deg), wall hit, metres taken, off for split screen
+    crane = function() return state.crane_deg or 0.0, state.crane_hit == true, state.crane_lost or 0.0, state.crane_split_off == true end,
+    -- 2.9.21-dev3: degrees the view is widened right now because a wall pushed the co-op camera in
+    wall_fov = function() return state.wall_fov or 0.0 end,
+    -- 2.9.21-dev8: aim search level (1 = middle .. 4 = player 1), aim share, steps taken, distance cap
+    aim = function() local A = state.aim or {}; return A.lv or 1, state.aim_s or 1.0, A.steps or 0, state.ceil_d end,
+    -- 2.9.21-dev8: for the camera lab (tools/ingame/cam_lab.lua): the game's own distance this update (before Camera
+    -- Distance moves the camera), terrain hit, distance asked, and snaps-in counted so far
+    raw = function()
+        local asked = nil
+        return state.crane_d or 0.0, state.crane_hit == true, state.ceil_d, state.snap_n or 0, state.cam_meas_t or 0.0
+    end,
+    -- 2.9.21-dev3: the co-op lift: camera angle above the players (deg), stick y written this frame, lift owed
+    lift = function() return state.cam_up or 0.0, state.lift_y or 0.0, state.lift_owed or 0.0 end,
 }
 

@@ -203,7 +203,11 @@ re.on_pre_application_entry("UpdateBehavior", function()
         coop_toggle()
     elseif R.key_hit("toggle_possess") or pad_combo_pressed(cfg.pad.toggle_possess) or R.hold == "up" then
         if cfg.coop_any and R.cp and R.cp.on then
-            pcall(R.cp_next, 1) -- v0.9.171: in co-op F6 is player 1's next character (it used to end co-op)
+            -- v0.9.171: in co-op F6 is player 1's next character (it used to end co-op). 0.9.179-dev6: or the one he
+            -- picked with F7 (R.cp_pick)
+            local pk = R.cp_pick_take and R.cp_pick_take()
+            if pk ~= nil then pcall(R.cp_apply, { [1] = pk, [2] = R.cp.char[2] }, "P1 picked")
+            else pcall(R.cp_next, 1) end
         elseif state.active and not coop.active and R.sel_kind == "pawn" and R.sel_idx ~= nil and R.sel_idx ~= state.pawn_idx then
             cfg.selected_pawn_idx = R.sel_idx
             save_cfg()
@@ -212,7 +216,15 @@ re.on_pre_application_entry("UpdateBehavior", function()
             toggle_possession()
         end
     end
-    if R.key_hit("cycle_pawn") or R.hold == "left" or R.hold == "right" then
+    local cyc = R.key_hit("cycle_pawn") or R.hold == "left" or R.hold == "right"
+    if cyc and (coop.active or (R.cp and R.cp.on)) then
+        -- 0.9.179-dev6 (reported: F7 changed the pawn on the right side, and nothing changed the one on the left): in co-op the keyboard is player 1's. F7 moves the marker over the characters player 1 could take;
+        -- F6 then takes the one marked. Player 2's character is never changed from the keyboard.
+
+        pcall(R.cp_pick_step, R.hold == "left" and -1 or 1)
+        cyc = false
+    end
+    if cyc then
         local party = get_party()
         if #party > 0 then
             if state.active and not coop.active and not cfg.cycle_switches_now then
@@ -368,10 +380,15 @@ re.on_pre_application_entry("UpdateBehavior", function()
         if tr then write_trace(string.format("f%d: set_pawn_ai_suppressed", state.frames_since_start)) end
         set_pawn_ai_suppressed(state.pawn_chara, state.pawn_obj, true, false)
     end
-    if cfg.sub_camera_attach then
+    -- dev28: classic co-op, player 2 on the Arisen, split screen: player 1's view (the main camera) stays on his pawn
+    local p1cam = R.p1_cam_on_pawn and R.p1_cam_on_pawn()
+    if cfg.sub_camera_attach or p1cam then
         if tr then write_trace(string.format("f%d: attach_camera_to", state.frames_since_start)) end
         attach_camera_to(state.pawn_go)
+    elseif R.p1cam_was and state.arisen_go then
+        attach_camera_to(state.arisen_go) -- split screen went off: classic gives the camera back to the Arisen
     end
+    R.p1cam_was = p1cam
 
     -- 4. In Mode 2 / Mode 3, run ActionSelector / Locomotion Puppeteer
     if cfg.control_mode == 2 or cfg.control_mode == 3 then
@@ -466,3 +483,39 @@ re.on_pre_application_entry("UpdateBehavior", function()
 end)
 
 -- Always restore cleanly when scripts are reloaded/reset in REFramework
+
+-- 0.9.179: crash notes for bug reports (crash_notes.lua, from tnutz/reframework-crash-notes 0.1.0), off by default
+-- (cfg.crash_notes). While on: a small session file (reframework/data/dpc_crash_notes.json) and "[trail] f=<n> dpc ..."
+-- lines in REFramework's log when DPC's state changes, so a log that ends in a crash says what DPC was doing. No hooks.
+-- An unclean end counts as a crash only with a pawn played, co-op on or a switch under way, no menu open and the game
+-- in play: saving and Alt + F4 as the Arisen stays silent. Two "it wasn't a crash" answers, or "Stop asking", end the
+-- notice. The v0.9.16 session sentinel (DPC_session.json) is left as it is.
+do
+    local okn, CrashNotes = pcall(require, "DirectPawnControl/crash_notes")
+    if okn and type(CrashNotes) == "table" and CrashNotes.new then
+        local okc, notes = pcall(CrashNotes.new, { id = "dpc", name = "Direct Pawn Control", version = VERSION, notice = false,
+            enabled = function() return cfg.crash_notes == true end,
+            risky = { "possessing", "pawn2", "coop", "transition" } })
+        if okc then R.notes = notes end
+    end
+end
+R.notes_event = function(text)
+    local N = R.notes
+    if N and N.sess then pcall(N.event, N, text) end
+end
+R.notes_tick = function()
+    local N = R.notes
+    if not (N and N.sess) then return end
+    N:set("possessing", state.active and (state.pawn_name or "pawn") or nil)
+    N:set("pawn2", R.s2 and R.s2.active and (R.s2.name or "pawn") or nil)
+    local co = nil
+    if coop.active then co = "classic" elseif R.cp and R.cp.on then co = R.cp.mode end
+    N:set("coop", co)
+    N:set("transition", R.cine and "switch" or nil)
+    if N.recent and not N.dpc_noticed then -- the one-line notice, DPC's own way (20 s; notice_text() is only for notice = true)
+        N.dpc_noticed = true
+        R.note = { text = "Direct Pawn Control: the game may have crashed last time. Options at the top of its settings (REFramework menu).",
+            t_end = os.clock() + 20.0 }
+    end
+end
+re.on_frame(function() pcall(R.notes_tick) end)

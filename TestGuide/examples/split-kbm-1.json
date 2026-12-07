@@ -1,0 +1,49 @@
+{
+ "id": "split-kbm-1",
+ "title": "Split screen with player 1 on keyboard and mouse: only player 1 turns player 1's view",
+ "intro": "About 6 min (the Parsec report). Player 1 on KEYBOARD AND MOUSE, player 2 on a CONTROLLER. The plan turns split screen on and back off at the end.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev5",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 2,
+  "out": "test_guide/result_split-kbm-1.json",
+  "show": [
+   "ver",
+   "split",
+   "mode",
+   "p1cam"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return S.active and ('split '..tostring(S.kind)) or ('one view'..(S.st.suspended_by and (' (paused: '..S.st.suspended_by..')') or ''))",
+   "mode": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local d=R.cp_dev(1); return c.mode..', Arisen side '..tostring(c.arisen_side)..(c.ar2 and ', P2 on Arisen' or '')..', P1 device '..((d=='kb' or d==R.KB_ADDR) and 'keyboard' or tostring(d and 'controller'))",
+   "p1cam": "local R=_G.DPC_dbg.R; return string.format('P1-only camera: %d frames, %d mouse-still frames cleared', R.split_cam_n or 0, R.split_cam_kb0 or 0)"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if SPLIT_WAS2 == nil then local S=_G.DPC_SplitScreen; if S then SPLIT_WAS2 = S.cfg.enabled; S.cfg.enabled = true end end",
+   "text": "1/5 End co-op if it's on. Start co-op from the keyboard (Ctrl+F6), then touch player 2's controller so it becomes player 2. The screen splits; 'mode' should say P1 device keyboard. End."
+  },
+  {
+   "wait": true,
+   "text": "2/5 PLAIN CO-OP (player 1 on the Arisen, player 2 on a pawn): player 2 swings the right stick around. Does player 1's view stay still? Then move the mouse: does player 2's view stay still? End."
+  },
+  {
+   "wait": true,
+   "text": "3/5 PLAYER 1 ON A PAWN: player 1 takes over a pawn (the usual way). 'mode' should change to pawns. Player 2 swings the right stick: player 1's view must stay still (this was the bug). Mouse: player 2's view still? 'p1cam' frames should be counting up. End."
+  },
+  {
+   "wait": true,
+   "text": "4/5 PLAYER 2 ON THE ARISEN: player 2 switches to the Arisen (player 1 stays on a pawn). 'mode' should say pawns, P2 on Arisen. Player 1's view must stay on player 1's pawn, player 2's on the Arisen. Player 2: walk the Arisen around with the left stick: does he go where the stick points in player 2's view? Right stick turns only player 2's view? Mouse: only player 1's view. End (End to skip)."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not SPLIT_DONE2 then SPLIT_DONE2 = true; local S=_G.DPC_SplitScreen; if S and SPLIT_WAS2 ~= nil then S.cfg.enabled = SPLIT_WAS2; S.save() end end",
+   "text": "5/5 Done; split screen is back to how you had it. End co-op when you like. End."
+  }
+ ]
+}

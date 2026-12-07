@@ -1,0 +1,75 @@
+{
+ "id": "spell-retarget-1",
+ "title": "Moving the spell ring while chanting: Arisen vs played Mage (recording only)",
+ "intro": "About 5 min. Needs your Sorcerer Arisen and the Mage pawn (Mage) in the party. Co-op off. Changes nothing; records which lock-on code runs and which target is locked. Spawns three still goblins and removes them at the end.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev11",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-retarget-1.json",
+  "show": [
+   "ver",
+   "who",
+   "tgt",
+   "flags",
+   "calls"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local st=_G.DPC_dbg.state; return st.active and ('pawn '..tostring(st.pawn_name)..' job '..tostring(st.pawn_job)) or 'Arisen'",
+   "tgt": "local ok,v=pcall(function() local ar=_G.DPC_dbg.state.arisen_chara; local pl=ar:call('get_GameObject'):call('getComponent(System.Type)', sdk.typeof('app.Player')); local t=pl:get_field('<LockOnCtrl>k__BackingField'):call('get_Target'); if not t then return 'none' end; local o=t:get_field('<Owner>k__BackingField') or t:get_field('Owner'); return string.format('%X', t:get_address() & 0xFFFFFF) end); return ok and v or 'read failed'",
+   "flags": "local st=_G.DPC_dbg.state; local c=st.active and st.pawn_chara or st.arisen_chara; local ok,v=pcall(function() local d=c:get_field('<EachTempStatus>k__BackingField'):get_field('Data'); local node='?'; pcall(function() node=c:call('get_ActionManager'):get_field('Fsm'):call('getCurrentNodeName(System.UInt32)',0) end); return string.format('prep %d ready-show %d aim %d | %s', (d>>37)&1, (d>>39)&1, (d>>36)&1, tostring(node)) end); return ok and v or 'read failed'",
+   "calls": "local L=_G.LO; if not L then return '-' end; local p={}; for k,v in pairs(L.n) do p[#p+1]=k..'='..v end; table.sort(p); L.n={}; return table.concat(p,' ')"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if not _G.LO_PLAN then _G.LO_PLAN = true\n  _G.LO = _G.LO or { n = {} }\n  local L = _G.LO\n  L.n = L.n or {}\n  if not L.hooked then L.hooked = true\n    local list = { {\"app.LockOnController\",\"updateLockOn\"}, {\"app.LockOnController\",\"findAndSetTarget\"}, {\"app.LockOnController\",\"setTarget\"},\n      {\"app.PlayerInputProcessorDetail\",\"updateLockOn\"}, {\"app.Job03InputProcessor\",\"updateBoonLockOn\"},\n      {\"app.Job03InputProcessor\",\"setLockOnUpdateTypeForPrepareSpell\"}, {\"app.JobMagicUserInputProcessor\",\"updateLockOnForNormalShot\"},\n      {\"app.Job03InputProcessor\",\"requestLocomotion\"}, {\"app.Job06InputProcessor\",\"requestLocomotion\"} }\n    for _, e in ipairs(list) do\n      local td = sdk.find_type_definition(e[1]); local m = td and td:get_method(e[2])\n      if m then local k = e[1]:gsub(\"app%.\", \"\") .. \".\" .. e[2]\n        sdk.hook(m, function() L.n[k] = (L.n[k] or 0) + 1 end, function(r) return r end) end\n    end\n  end\nend",
+   "cmds": [
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/5 SETUP: save first. You are the Arisen (Sorcerer). Three still, unkillable goblins appear about 10 m ahead. Nothing is changed in the game; this plan only records. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not _G.LO_PLAN then _G.LO_PLAN = true\n  _G.LO = _G.LO or { n = {} }\n  local L = _G.LO\n  L.n = L.n or {}\n  if not L.hooked then L.hooked = true\n    local list = { {\"app.LockOnController\",\"updateLockOn\"}, {\"app.LockOnController\",\"findAndSetTarget\"}, {\"app.LockOnController\",\"setTarget\"},\n      {\"app.PlayerInputProcessorDetail\",\"updateLockOn\"}, {\"app.Job03InputProcessor\",\"updateBoonLockOn\"},\n      {\"app.Job03InputProcessor\",\"setLockOnUpdateTypeForPrepareSpell\"}, {\"app.JobMagicUserInputProcessor\",\"updateLockOnForNormalShot\"},\n      {\"app.Job03InputProcessor\",\"requestLocomotion\"}, {\"app.Job06InputProcessor\",\"requestLocomotion\"} }\n    for _, e in ipairs(list) do\n      local td = sdk.find_type_definition(e[1]); local m = td and td:get_method(e[2])\n      if m then local k = e[1]:gsub(\"app%.\", \"\") .. \".\" .. e[2]\n        sdk.hook(m, function() L.n[k] = (L.n[k] or 0) + 1 end, function(r) return r end) end\n    end\n  end\nend",
+   "text": "2/5 ARISEN: chant High Flagration, MOVE THE RING from one goblin to another while chanting, then let it fire. Do it twice. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not _G.LO_PLAN then _G.LO_PLAN = true\n  _G.LO = _G.LO or { n = {} }\n  local L = _G.LO\n  L.n = L.n or {}\n  if not L.hooked then L.hooked = true\n    local list = { {\"app.LockOnController\",\"updateLockOn\"}, {\"app.LockOnController\",\"findAndSetTarget\"}, {\"app.LockOnController\",\"setTarget\"},\n      {\"app.PlayerInputProcessorDetail\",\"updateLockOn\"}, {\"app.Job03InputProcessor\",\"updateBoonLockOn\"},\n      {\"app.Job03InputProcessor\",\"setLockOnUpdateTypeForPrepareSpell\"}, {\"app.JobMagicUserInputProcessor\",\"updateLockOnForNormalShot\"},\n      {\"app.Job03InputProcessor\",\"requestLocomotion\"}, {\"app.Job06InputProcessor\",\"requestLocomotion\"} }\n    for _, e in ipairs(list) do\n      local td = sdk.find_type_definition(e[1]); local m = td and td:get_method(e[2])\n      if m then local k = e[1]:gsub(\"app%.\", \"\") .. \".\" .. e[2]\n        sdk.hook(m, function() L.n[k] = (L.n[k] or 0) + 1 end, function(r) return r end) end\n    end\n  end\nend",
+   "text": "3/5 Take over the Mage pawn (F7 to pick, F6). End when you're on her."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not _G.LO_PLAN then _G.LO_PLAN = true\n  _G.LO = _G.LO or { n = {} }\n  local L = _G.LO\n  L.n = L.n or {}\n  if not L.hooked then L.hooked = true\n    local list = { {\"app.LockOnController\",\"updateLockOn\"}, {\"app.LockOnController\",\"findAndSetTarget\"}, {\"app.LockOnController\",\"setTarget\"},\n      {\"app.PlayerInputProcessorDetail\",\"updateLockOn\"}, {\"app.Job03InputProcessor\",\"updateBoonLockOn\"},\n      {\"app.Job03InputProcessor\",\"setLockOnUpdateTypeForPrepareSpell\"}, {\"app.JobMagicUserInputProcessor\",\"updateLockOnForNormalShot\"},\n      {\"app.Job03InputProcessor\",\"requestLocomotion\"}, {\"app.Job06InputProcessor\",\"requestLocomotion\"} }\n    for _, e in ipairs(list) do\n      local td = sdk.find_type_definition(e[1]); local m = td and td:get_method(e[2])\n      if m then local k = e[1]:gsub(\"app%.\", \"\") .. \".\" .. e[2]\n        sdk.hook(m, function() L.n[k] = (L.n[k] or 0) + 1 end, function(r) return r end) end\n    end\n  end\nend",
+   "text": "4/5 the Mage pawn: exactly the same: chant High Flagration, try to MOVE THE RING to another goblin while chanting (same stick / mouse as with the Arisen), let it fire. Twice. Then Focused Bolt once, also trying to move it. End."
+  },
+  {
+   "wait": true,
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "5/5 Goblins removed. Tell Claude 'done'. End."
+  }
+ ]
+}

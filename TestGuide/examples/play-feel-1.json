@@ -1,0 +1,65 @@
+{
+ "id": "play-feel-1",
+ "title": "0.9.179-dev120: flick feel, parts for both players, keyboard, ring fade, big-corpse loot, spawn placement",
+ "intro": "About 15 min. Two people, two controllers, shared screen, both players on pawns (player 1 as an Archer is best). Enemies appear only when you press End at the steps that say so. Say what felt wrong at any step.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev120",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_play-feel-1.json",
+  "show": [
+   "ver",
+   "who",
+   "tgt",
+   "flick"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; return 'mode '..tostring(c.mode)..', pawns_mode='..tostring(R.pawns_mode and R.pawns_mode())..', controllers claimed='..tostring(R.cp_two and R.cp_two())",
+   "tgt": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local s2=R.s2 or {}; local p1=R.part.pw or {}; local p2=s2.part_sd or {}; return 'P1 '..nm(R.ta.pin or S.coop.tgt)..(R.ta.pin and ' KEPT' or '')..(p1.work and ' part' or '')..' | P2 '..nm(s2.pin or s2.tgt)..(s2.pin and ' KEPT' or '')..(p2.work and ' part' or '')..' | game picks '..tostring(R.tgt_game_n or 0)",
+   "flick": "local L=require(\"DirectPawnControl/shared\").R.flick_log or {}; local n=#L; return (L[n-1] or '-')..'  ||  '..(L[n] or '-')",
+   "loot": "local R=require(\"DirectPawnControl/shared\").R; return 'empty corpses passed '..tostring(R.int_empty_corpses or 0)..', last point '..tostring(R.int_scan_pno)"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/8 SETUP. 'ver' must say 0.9.179-dev120. Shared-screen co-op, both players on pawns, both controllers claimed ('who': pawns_mode=true, controllers claimed=true). Stand on a GENTLE SLOPE facing uphill, no enemies near. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PF_GOB then PF_GOB = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=1,count=3,dist=12,angle=0,still=true,tough=true}) end",
+   "text": "2/8 SPAWN + FLICK FEEL. Three still goblins dropped in uphill about 12 m ahead: none should be stuck in the ground or floating. Then each player: (a) fast repeated flicks left / right: every flick moves the dot ('flick' shows each push and pick). (b) At the end of the row, a flick further that way does nothing (no wrap). (c) Flick and HOLD the stick out: after a moment the camera starts turning, gently at first. Small quick flicks count too. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PF_CYC then PF_CYC = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=9,count=1,dist=16,angle=0,still=true,tough=true}) end",
+   "text": "3/8 PARTS, both players. A still cyclops about 16 m ahead. Each player in turn: hold R3 and push the right stick toward its head / legs / arms: the dot steps between parts and stays on the cyclops ('tgt' shows part); the camera does NOT move while R3 is held. Let go: the part stays. A quick R3 tap: KEPT toggles. End."
+  },
+  {
+   "wait": true,
+   "text": "4/8 KEYBOARD (player 1). Player 1 uses keyboard and mouse for a moment: a quick Alt tap keeps / releases his target (KEPT on P1); Alt + mouse wheel steps his dot through the cyclops's parts; the middle mouse button does nothing. Then pick his controller up again: it works at once. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PF_PIG then PF_PIG = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {cid='ch299031_A_00',count=1,dist=10,angle=-20}); pcall(S.spawn_test, {enemy=5,count=2,dist=30,angle=15,still=true,tough=true}) end",
+   "text": "5/8 RING FADE. A pig 10 m ahead-left, two still harpies about 30 m ahead-right. The Archer shoots the pig from the hip: its ring appears as the shot goes and stays solid through it, then fades out over about a second. Same on a far harpy ('game picks' climbs). End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PF_OGRE then PF_OGRE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=8,count=1,dist=22,angle=0}) end",
+   "text": "6/8 BIG CORPSE LOOT. A live ogre about 22 m ahead: kill it (it fights back). Then a PLAYED pawn (not the Arisen) picks up EVERY piece of its loot, one after another, while the corpse still glows. If a piece won't come, stand at the corpse and say 'check loot' before you move on. End when the corpse is empty (or stuck)."
+  },
+  {
+   "wait": true,
+   "text": "7/8 CAMERA, normal play. Walk around together for a minute near trees, rocks or a building: the camera keeps both of you in view without pulsing in and out or staring at the ground. If a spot misbehaves, say 'capture' while you stand there. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PF_DONE then PF_DONE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "8/8 DONE. Test enemies removed. Tell Claude what felt off, step by step. End to finish."
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "id": "animal-ring-1",
+ "title": "0.9.179-dev106: animals and far harpies get a ring when the game picks them",
+ "intro": "About 5 min. Shared-screen co-op, split screen off. The pig appears when you press End at step 2, harpies at step 4. Best with player 1 as an Archer on a pawn.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev106",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_animal-ring-1.json",
+  "show": [
+   "ver",
+   "tgt"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "tgt": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local s2=R.s2 or {}; local lk='-'; pcall(function() local t=S.native.lock:call('get_Target'); lk=nm(t and t:call('get_Character')) end); return 'main pawn ring '..nm(S.coop.tgt)..' (game lock '..lk..', adopted '..tostring(R.tgt_game_n or 0)..') | P2 pawn ring '..nm(s2.tgt)..' | Arisen ring '..nm(R.art_target and R.art_target())..' (adopted '..tostring(R.tgt_game_ar_n or 0)..')'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/5 SETUP. Reset scripts first: 'ver' must say 0.9.179-dev106. Start shared-screen co-op. Player 1 on a pawn, best an Archer (that pawn is the one with the game's own target finder). Player 2 on the Arisen or another pawn. Stand somewhere open with no enemies near. End."
+  },
+  {
+   "wait": true,
+   "text": "2/5 PIG NEXT: when you press End, one pig appears about 10 m ahead of the Arisen. End when ready."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not ANIMAL_RING_PIG then ANIMAL_RING_PIG = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {cid='ch299031_A_00',count=1,dist=10,angle=0}) end",
+   "text": "3/5 PIG. (a) Nobody aims at it: no ring on the pig (it is not an enemy). (b) Player 1's Archer faces it and shoots from the hip: if the shot homes in on the pig, the ring appears on it ('main pawn ring' says ch299031, 'adopted' climbs). (c) Player 2 faces it: a pawn gets no ring (no game finder there; expected); the Arisen gets one if the game picks it ('Arisen ring'). Say what you saw. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not ANIMAL_RING_HARPY then ANIMAL_RING_HARPY = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {enemy=5,count=2,dist=30,angle=0,still=true,tough=true}) end",
+   "text": "4/5 FAR HARPIES. The pig is gone; two still harpies appeared about 30 m ahead. Player 1's Archer aims and shoots at one from where you stand: whatever the shot homes in on has the ring. Then walk closer: the ring stays on one harpy, no jumping between them. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not ANIMAL_RING_DONE then ANIMAL_RING_DONE = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "5/5 DONE. The harpies are gone. Did any shot land on something with no ring? If so, say which player and what. End to finish."
+  }
+ ]
+}

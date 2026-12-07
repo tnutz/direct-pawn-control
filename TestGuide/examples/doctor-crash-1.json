@@ -1,0 +1,65 @@
+{
+ "id": "doctor-crash-1",
+ "title": "DPC 0.9.179-dev1 + Mod Doctor monitor 0.3.0: trail lines, crash notes",
+ "intro": "About 15 min. SET UP FIRST: the Mod Doctor monitor is new in your autorun, so quit to desktop and start the game again (or REFramework menu > Reset Scripts) so it loads first. You need: a save in the open world, a Ferrystone, a Portcrystal, some enemies nearby. SAVE in a spare slot before step 5. Settings are set by the plan; don't change any. End skips a step you can't do.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev1",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 2,
+  "out": "test_guide/result_doctor-crash-1.json",
+  "show": [
+   "ver",
+   "md",
+   "cn",
+   "played"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "md": "local M=_G.MOD_DOCTOR; if not M then return 'monitor NOT loaded' end; local s=M.state; return M.version..' '..tostring(s.mode)..(s.loaded_first==false and ' (not first)' or '')..' errors '..tostring(s.errors and #s.errors or 0)..' long frames '..tostring(s.spikes and s.spikes.count or 0)..' worst '..tostring(s.spikes and math.floor(s.spikes.worst_ms or 0) or 0)..' ms'",
+   "cn": "local D=_G.DPC_dbg; local N=D and D.R.notes; if not N then return 'no crash notes' end; return 'setting '..tostring(D.cfg.crash_notes)..' | session '..tostring(N.sess~=nil)..' | last time: '..tostring(N.verdict)..' ('..tostring(N.verdict_why)..')'..(N.recent and ' | NOTICE' or '')",
+   "played": "local s=_G.DPC_API.state(); return s.active and ('pawn '..tostring(s.pawn_name)) or 'Arisen'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if CN_SET ~= false then CN_SET = false; local D=_G.DPC_dbg; if D then D.cfg.crash_notes = false; D.save() end end",
+   "text": "1/9 LOADS CLEAN: top lines should read ver 0.9.179-dev1, md '0.3.0 light' with errors 0 and NOT '(not first)', crash notes 'setting false'. If md says 'monitor NOT loaded' or 'not first', restart the game first. Load a save if you're at the title. Play normally ~1 min: does DPC behave as before? End."
+  },
+  {
+   "wait": true,
+   "text": "2/9 MENUS: open the pause menu, close it. Open the map, close it. End."
+  },
+  {
+   "wait": true,
+   "text": "3/9 TAKE-OVER: take over a pawn, walk a few steps, switch back to the Arisen. End."
+  },
+  {
+   "wait": true,
+   "text": "4/9 STAND UP FIRST (skip with End if no pawn is leaning or sitting nearby): take over a pawn that is leaning or sitting. End."
+  },
+  {
+   "wait": true,
+   "text": "5/9 FERRYSTONE: SAVE FIRST. As the Arisen, use a Ferrystone to a Portcrystal. After landing, End."
+  },
+  {
+   "wait": true,
+   "text": "6/9 FIGHT + MARK: fight some enemies for ~1 min, partly as a pawn. Press Ctrl+F11 once during the fight (that's a mark in the log). End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if CN_SET ~= true then CN_SET = true; local D=_G.DPC_dbg; if D then D.cfg.crash_notes = true; D.save() end end",
+   "text": "7/9 CRASH NOTES ON (the plan just turned it on): 'cn' should show setting true, session true, last time clean. Open the DPC settings window: the checkbox 'Crash notes for bug reports' is ticked, just above 'Show advanced...'. Nothing else on screen should change. End."
+  },
+  {
+   "wait": true,
+   "text": "8/9 Take over a pawn, switch back, take over again. Leave the pawn played. Frame rate the same as before? End."
+  },
+  {
+   "wait": true,
+   "text": "9/9 Next: the quit test (a second plan starts right after this). Keep the pawn played. End."
+  }
+ ]
+}

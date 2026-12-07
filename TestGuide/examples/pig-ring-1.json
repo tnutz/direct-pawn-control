@@ -1,0 +1,43 @@
+{
+ "id": "pig-ring-1",
+ "title": "0.9.179-dev126: pig only. Whose shot finds the pig, and does the ring show it",
+ "intro": "About 3 min. Both players on pawns, shared screen. One pig, nothing else. 'rings' shows each player's ring and what the game itself aims that player's shots at.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev126",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 10,
+  "out": "test_guide/result_pig-ring-1.json",
+  "show": [
+   "ver",
+   "who",
+   "rings"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "who": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; return 'P1 on '..nm(S.state.pawn_chara)..' (job '..tostring(S.state.pawn_job)..') | P2 on '..nm(R.s2 and R.s2.chara)..' (job '..tostring(R.s2 and R.s2.job)..')'",
+   "rings": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local function nm(e) if not e then return '-' end local ok,s=pcall(function() return e:call('get_CharaIDString') end); return ok and s or '?' end; local s2=R.s2 or {}; local lk1,lk2='-','-'; pcall(function() local t=S.native.lock:call('get_Target'); lk1=nm(t and t:call('get_Character')) end); pcall(function() local t=s2.lock:call('get_Target'); lk2=nm(t and t:call('get_Character')) end); return 'P1 ring '..nm(S.coop.tgt)..' (game aims at '..lk1..', took '..tostring(R.tgt_game_n or 0)..') | P2 ring '..nm(s2.tgt)..' (game aims at '..lk2..', took '..tostring(s2.tgt_game_n or 0)..')'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/4 SETUP. 'ver' 0.9.179-dev126. Both players on pawns; 'who' shows who plays what (job 2 = Archer). No enemies near. End: a pig appears about 10 m ahead."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PIG1 then PIG1 = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests); pcall(S.spawn_test, {cid='ch299031_A_00',count=1,dist=10,angle=0}) end",
+   "text": "2/4 PLAYER 2 SHOOTS. Player 2 (the Archer) faces the pig and shoots from the hip a few times. Watch 'rings': 'P2 ... game aims at' should name the pig as the shot goes, and P2's ring should be on it (then fade). End."
+  },
+  {
+   "wait": true,
+   "text": "3/4 PLAYER 1. If player 1 is the Archer, the same for him; otherwise he just attacks near the pig. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not PIG1D then PIG1D = true; local S=require('DirectPawnControl/shared'); pcall(S.despawn_tests) end",
+   "text": "4/4 DONE. Pig gone. Tell Claude whether each player's ring showed on the pig when their shot went to it. End."
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "id": "join-1",
+ "title": "0.9.179-dev121: joining co-op with L3 + R3; player 1 keeps keyboard + mouse AND his controller",
+ "intro": "About 5 min. Two controllers plus keyboard and mouse. Watch 'devices' (who has what) and 'pads' (every controller the game sees; b = buttons held, 3000 = L3 + R3).",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev121",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_join-1.json",
+  "show": [
+   "ver",
+   "devices",
+   "pads"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "devices": "local S=require(\"DirectPawnControl/shared\"); local R=S.R; local t=R.tp or {}; local function nm(a) if not a then return 'none' end if a == R.KB_ADDR then return 'keyboard+mouse' end return string.format('pad %X', a & 0xFFFF) end; local n3=0; for _ in pairs(R.np and R.np.slots or {}) do n3=n3+1 end; return 'co-op '..tostring(S.coop.active or (R.cp and R.cp.on))..' | P1 '..nm(t.p1)..' | P2 '..nm(t.p2)..' | players 3+: '..n3",
+   "pads": "local R=require(\"DirectPawnControl/shared\").R; local o={}; for _,d in ipairs(R.tp_devs()) do local v=R.tp_read(d); o[#o+1]=string.format('%X b=%X', d:get_address() & 0xFFFF, v.b) end; local ap='?'; pcall(function() ap=string.format('%X', sdk.get_managed_singleton('app.UserPadManager'):call('get_ActiveUserPad'):call('getDevice'):get_address() & 0xFFFF) end); return table.concat(o,' ; ')..' | game active '..ap"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/5 CLEAN START. 'ver' must say 0.9.179-dev121. End co-op if it is on (Ctrl + F6, or hold L3 + R3 for 3 s on either controller) so 'devices' says co-op false. Both controllers on: 'pads' lists two. End."
+  },
+  {
+   "wait": true,
+   "text": "2/5 PLAYER 1 ON BOTH. Player 1 walks the Arisen a few steps with controller 1, then moves the mouse and presses a key (keyboard last, on purpose). Don't touch controller 2. End."
+  },
+  {
+   "wait": true,
+   "text": "3/5 JOIN. On controller 2 hold L3 + R3 (both sticks pressed straight down) until co-op starts (up to 1.5 s). 'pads' shows b=3000 on it while held. Expect: co-op true, P1 = pad (controller 1, not keyboard+mouse), P2 = pad (controller 2), players 3+: 0. End."
+  },
+  {
+   "wait": true,
+   "text": "4/5 PLAYER 1 SWITCHES. Player 1 moves controller 1's sticks and presses buttons: he still plays his character, nobody joins as player 3 ('players 3+: 0'). Then he uses keyboard and mouse: also his character. Player 2's controller drives only player 2. End."
+  },
+  {
+   "wait": true,
+   "text": "5/5 LEAVE. Player 2 holds L3 + R3 for 3 s: co-op ends. End to finish, and tell Claude anything that went to the wrong player."
+  }
+ ]
+}

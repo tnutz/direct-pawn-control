@@ -127,12 +127,52 @@ R.s2_pre = function(s)
         pcall(R.hip_aim_hold, s.input, s.chara, s.hip)
     end
 end
+-- 0.9.179-dev19 (Nexus report 2026-11-28: one press keeps the Arisen sprinting, a pawn needs the button held; seen in a side-by-side race with left-stick clicks, where the pawn slowed down).
+-- Read from the game (4.1.0.0): PlayerInputProcessor.updateDashRequest keeps RequestDash while Dash is held, or while
+-- Human.IsDash is true; IsDash is cleared by Human.update every frame and set again by the locomotion action only while
+-- the move speed is at sprint speed. The Arisen's sprint stays at that speed through
+-- HumanNormalLocomotionAction.updateSpeedUpOnStartDash, which runs for CharacterManager.ManualPlayer only (on the
+-- player-identity list), so after a tap the pawn's speed settles, IsDash drops and the request ends. A tapped sprint
+-- (the Sprint option on "press once", OptionTriggerType 0) is latched here per input: Dash (and KeepDash) are held for
+-- the pawn while the left stick stays pushed, as if the button were held, and the latch ends once the stick is let go.
+
+R.dash_latch = {}
+R.dash_opt = function()
+    local now = os.clock()
+    if R.dash_opt_t and now - R.dash_opt_t < 1.0 then return R.dash_opt_v end
+    R.dash_opt_t = now
+    pcall(function()
+        local h = state.arisen_input and state.arisen_input:get_field("DashOptionHandle")
+        R.dash_opt_v = h and h:call("get_CurrentValue") or nil
+    end)
+    return R.dash_opt_v
+end
 R.dash_keep = function(inp)
     if not (cfg.native_dash_keep and inp) then return end
     local fd, fk = S.ACTION_FLAGS.Dash or 0, S.ACTION_FLAGS.KeepDash or 0
     if fd == 0 or fk == 0 then return end
     pcall(function()
         local on = inp:get_field("ButtonOnFlags") or 0
+        if cfg.native_sprint_latch ~= false then
+            local a = inp:get_address()
+            local la = R.dash_latch[a]
+            local mag = inp:get_field("<AxisMagnitudeL>k__BackingField") or 0.0
+            local trg = inp:get_field("ButtonTriggerFlags") or 0
+            if (trg & fd) ~= 0 and R.dash_opt() == 0 then
+                la = { low = 0 }
+                R.dash_latch[a] = la
+                R.dash_latches = (R.dash_latches or 0) + 1
+            end
+            if la then
+                if mag < 0.3 then la.low = la.low + 1 else la.low = 0 end
+                if la.low > 6 then
+                    R.dash_latch[a] = nil
+                elseif (on & fd) == 0 then
+                    on = on | fd
+                    R.dash_held_n = (R.dash_held_n or 0) + 1
+                end
+            end
+        end
         if (on & fd) ~= 0 then inp:set_field("ButtonOnFlags", on | fk) end
     end)
 end
@@ -166,9 +206,12 @@ local function native_tick()
     end
     coop_target_tick()
     R.dash_keep(state.pawn_input)
+    if R.p1_main_clamp then pcall(R.p1_main_clamp) end -- 0.9.179-dev6
     local ok, err = pcall(pip.call, pip, "update")
     native.frames = native.frames + 1
+    if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
     if R.aim_point then R.aim_point() end
+    if R.spell_turn then pcall(R.spell_turn) end -- dev36
     if ok then return true end
     return false
 end
@@ -301,18 +344,28 @@ R.ta_p1_target = function()
     if c and brain_alive(c) then return c end
     return nil
 end
-R.ta_p2_input = function(btn, pv)
+R.ta_p2_input = function(btn, pv, srx, sry)
     local a = R.ta
     local r3 = pv.RStickPush or 0x2000
     local now = os.clock()
-    if (btn & r3) ~= 0 then
+    local rx, ry = srx or S.pad_stick_rx or 0.0, sry or S.pad_stick_ry or 0.0 -- dev93: or the stick given (pawns mode)
+    -- dev88: R3 held + right stick = parts of his target (R.part_input); then the R3 tap / long press does nothing
+    local held = (btn & r3) ~= 0
+    local used = false
+    if cfg.coop_aim_parts ~= false then
+        local cur = coop.tgt
+        if cur and not brain_alive(cur) then cur = nil end
+        used = R.part_input(R.part.pw, held, rx, ry, cur)
+        if R.part.pw.used then a.r3_long = true end
+    end
+    if held then
         if not a.r3_t then a.r3_t, a.r3_long = now, false end
         if not a.r3_long and now - a.r3_t >= 0.6 then a.r3_long = true; a.req = "p1" end
     elseif a.r3_t then
-        if not a.r3_long then a.req = "toggle" end
+        if not a.r3_long and not used then a.req = "toggle" end
         a.r3_t = nil
     end
-    local rx, ry = S.pad_stick_rx or 0.0, S.pad_stick_ry or 0.0
+    if R.part.pw.hold then return btn & ~r3 end
     if cfg.coop_aim_flick == "quick" then
         if a.flick == 0 then
             if not state.is_aiming and math.abs(rx) > 0.7 and math.abs(rx) > math.abs(ry) * 1.2 then
@@ -330,44 +383,200 @@ R.ta_p2_input = function(btn, pv)
     -- dev11: coop-aim-2 counted flicks in pairs 0.2 - 0.4 s apart: the stick springs back past centre and the
     -- rebound read as a second flick. A new flick now needs the stick at rest for 0.12 s first, and none starts
     -- within 0.3 s of the last one.
+    a.who = "pawn side"
     local d = R.flick_step(a, rx, ry, now)
     if d and not state.is_aiming then a.req = d > 0 and "right" or "left" end
     return btn & ~r3
 end
 -- 0.9.172-dev20: the deliberate-flick detector (was inline for player 2), shared with player 1. State a; returns
 -- 1 / -1 on the frame a flick completes (stick back at rest), else nil.
+-- dev111 (reported on dev110: some flicks did nothing. Small quick ones were kept from the camera and did not switch the target either). The camera gate (R.cam_gate) and the flick detector judged a push by different rules, so a short push
+-- short of 0.85 was held back from the camera and not a flick either. Now one rule decides every push, judged when
+-- it comes back to rest:
+--   * short push: back to rest while the camera is still holding it back (R.FLICK.hold, 0.12 s), at least 0.4
+--     sideways, more sideways than up / down -> a flick. The camera never moved, so it never falls in a gap.
+--   * full flick: 0.7 sideways within 0.12 s of leaving rest (the camera stays still for the whole push), back to
+--     rest within 0.5 s -> a flick. Held out longer = none (0.9.172).
+--   * anything else is the camera's (it moves after 0.12 s).
+-- No wait between flicks. The spring-back past centre is told apart by how it moves: the other way, within 0.15 s of
+-- the flick, with under 0.05 s at rest between. Each push is logged in R.flick_log (last 24) with the reason.
+
+
+
+R.FLICK = { hold = 0.12, small = 0.35, small_dur = 0.2, fire = 0.7, rise = 0.12, held = 0.35, rest = 0.25, rb_rest = 0.05, rb_win = 0.15 }
+R.flick_log = {}
+local function flick_note(a, res, dur)
+    local L = R.flick_log
+    L[#L + 1] = string.format("%.2f %s %s peak %.2f up %.2f, %.2fs, rest before %.2f", os.clock(), tostring(a.who or "?"), res,
+        a.fl_pk or 0, a.fl_pky or 0, dur or 0, a.fl_rest_len or -1)
+    if #L > 24 then table.remove(L, 1) end
+end
 R.flick_step = function(a, rx, ry, now)
+    local F = R.FLICK
     local m = math.sqrt(rx * rx + ry * ry)
-    local out = nil
-    if m < 0.3 then
-        if a.fl_t0 and a.fl_hit and now - (a.fl_hit_t or 0) <= 0.5 then
-            out = a.fl_dir
-            a.flick_n = (a.flick_n or 0) + 1
-            a.fl_last = now
+    if m < F.rest then
+        local out = nil
+        if a.fl_t0 and a.fl_fired then -- dev123: this push already counted on the way out
+            a.fl_rel_t = now
+            a.fl_t0, a.fl_fired = nil, nil
         end
-        if a.fl_t0 or not a.fl_rest then a.fl_rest = now end
-        a.fl_t0, a.fl_hit, a.fl_dir = nil, false, 0
-    else
-        local ready = a.fl_rest and now - a.fl_rest >= 0.12 and now - (a.fl_last or -10) >= 0.3
-        if not a.fl_t0 then a.fl_t0, a.fl_hit, a.fl_dir, a.fl_ok = now, false, 0, ready end
-        if not a.fl_ok then a.fl_rest = nil end
-        if a.fl_ok and not a.fl_hit and math.abs(rx) >= 0.85 and math.abs(rx) > math.abs(ry) * 1.5 then
-            if now - a.fl_t0 <= 0.2 then
-                a.fl_hit, a.fl_hit_t, a.fl_dir = true, now, (rx > 0) and 1 or -1
+        if a.fl_t0 then -- a push ended: judge it
+            local dur = now - a.fl_t0
+            local pk = a.fl_pk or 0.0
+            local dir = pk > 0 and 1 or -1
+            local side = math.abs(pk) >= (a.fl_pky or 0.0)
+            -- dev112: + 0.05 s so a push let go just as the camera takes it over (R.cam_gate, at F.held) still counts
+            local big = a.fl_big_t ~= nil and now - a.fl_big_t <= F.held + 0.05
+            -- dev112: up to 0.2 s (log: a 0.16 s flick to 0.59 went to the camera for a few frames and felt eaten)
+            local small = dur <= F.small_dur and math.abs(pk) >= F.small
+            local why
+            if not side then why = "up / down"
+            elseif not (big or small) then why = a.fl_big_t and "held out" or (dur <= F.small_dur and "too small" or "camera")
+            elseif a.fl_rest_len == nil then why = "never at rest"
+            elseif dir ~= a.fl_last_dir and a.fl_rel_t and a.fl_t0 - a.fl_rel_t <= F.rb_win and a.fl_rest_len < F.rb_rest then why = "spring-back" end
+            if why then flick_note(a, why, dur)
+            else
+                out = dir
+                a.fl_last_dir, a.fl_rel_t = dir, now
+                a.flick_n = (a.flick_n or 0) + 1
+                flick_note(a, dir > 0 and "RIGHT" or "LEFT", dur)
             end
+            a.fl_t0 = nil
         end
-        if a.fl_hit and (rx > 0 and 1 or -1) ~= a.fl_dir and math.abs(rx) > 0.5 then a.fl_hit = false end -- swung through
+        if not a.fl_rest then a.fl_rest = now end
+        return out
     end
-    return out
+    if not a.fl_t0 then -- a push starts
+        a.fl_t0, a.fl_big_t, a.fl_pk, a.fl_pky = now, nil, 0.0, 0.0
+        a.fl_rest_len = a.fl_rest and (now - a.fl_rest) or nil
+        a.fl_rest = nil
+    end
+    if math.abs(rx) > math.abs(a.fl_pk) then a.fl_pk = rx end
+    if math.abs(ry) > a.fl_pky then a.fl_pky = math.abs(ry) end
+    -- swung through to the other side: judged by the larger swing
+    if a.fl_pk ~= 0.0 and (rx > 0) ~= (a.fl_pk > 0) and math.abs(rx) > 0.5 then a.fl_big_t = nil end
+    if not a.fl_big_t and math.abs(rx) >= F.fire and math.abs(rx) >= math.abs(ry) and now - a.fl_t0 <= F.rise then
+        a.fl_big_t = now
+        -- dev123 (reported: a flick out and hold did not move the target, and later the camera turned): a full flick (0.7 sideways within 0.12 s) switches the target the moment it gets there, held or
+        -- not; holding on after that still hands the stick to the camera (R.cam_gate, eased). The checks are the same
+        -- as at the end of a push: sideways, seen at rest first, not the spring-back.
+
+
+        local dir = rx > 0 and 1 or -1
+        local why
+        if a.fl_rest_len == nil then why = "never at rest"
+        elseif dir ~= a.fl_last_dir and a.fl_rel_t and a.fl_t0 - a.fl_rel_t <= F.rb_win and a.fl_rest_len < F.rb_rest then why = "spring-back" end
+        if not why and cfg.coop_flick_on_out ~= false then
+            a.fl_fired = true
+            a.fl_last_dir = dir
+            a.flick_n = (a.flick_n or 0) + 1
+            flick_note(a, (dir > 0 and "RIGHT" or "LEFT") .. " (on the way out)", now - a.fl_t0)
+            return dir
+        end
+    end
+    return nil
+end
+-- dev113 (reported on dev112: a left flick did nothing; flick log: the player was already on the leftmost goblin). A flick toward an edge with nothing further that way wraps round to
+-- the farthest enemy on the other side, so every flick changes the target when there is another one
+-- (coop_aim_flick_wrap, on). items: { e = enemy, sx = screen x }. The outcome goes into R.flick_log.
+-- dev115 (reported: a missed flick; flick log: 'no other enemy (0 others)' with two goblins near): flick picks ran in the game-update callback and
+-- placed enemies with draw.world_to_screen, which belongs to the drawing callback and there sometimes answers nothing,
+-- so every enemy was skipped. Now the side order comes from the camera itself: the tangent of each enemy's angle left
+-- or right of where the camera looks (only the order matters). Enemies behind the camera or far outside the view
+-- (beyond about 55 degrees) are not candidates.
+-- dev116 (still missed on dev115, with three goblins in range): when the camera
+-- can't be read the side order falls back to the character's own facing (from his position, sideways = his right),
+-- and the last good camera is reused for up to 1 s first. R.view_src says which one a pick used (in the flick log).
+
+
+R.view_cam = function(ch)
+    local ok, m, p = pcall(function()
+        local tr = R.primary_cam():call("get_GameObject"):call("get_Transform")
+        return tr:call("get_WorldMatrix"), tr:call("get_Position")
+    end)
+    local now = os.clock()
+    if ok and m and p then
+        local r, z = m[0], m[2] -- right; the camera looks along -z
+        local c = { px = p.x, py = p.y, pz = p.z, rx = r.x, ry = r.y, rz = r.z, fx = -z.x, fy = -z.y, fz = -z.z }
+        if c.fx == c.fx and (c.fx ~= 0 or c.fz ~= 0) then
+            R.view_good, R.view_good_t, R.view_src = c, now, "camera"
+            return c
+        end
+    end
+    if R.view_good and now - (R.view_good_t or 0) < 1.0 then R.view_src = "last camera"; return R.view_good end
+    if ch then
+        local x, y, z = brain_pos(ch)
+        local f = brain_facing(ch)
+        if x and f then
+            R.view_src = "facing"
+            local fx, fz = math.sin(f), math.cos(f)
+            -- right of facing (x, z) is (-z, x) or (z, -x): checked against the camera's convention in the fake game
+            return { px = x, py = y + 1.2, pz = z, rx = -fz, ry = 0, rz = fx, fx = fx, fy = 0, fz = fz }
+        end
+    end
+    R.view_src = "none"
+    return nil
+end
+R.view_x = function(c, x, y, z)
+    if not (c and x) then return nil end
+    local vx, vy, vz = x - c.px, (y + 1.2) - c.py, z - c.pz
+    local f = vx * c.fx + vy * c.fy + vz * c.fz
+    if f < 0.3 then return nil end
+    local t = (vx * c.rx + vy * c.ry + vz * c.rz) / f
+    if math.abs(t) > 1.45 then return nil end
+    return t
+end
+R.SIDE_EPS = 0.002 -- dev115: in view-tangent units (was 1 pixel)
+R.side_pick = function(items, cx, dir, who)
+    local pick, gap, far, fgap = nil, nil, nil, nil
+    for _, it in ipairs(items) do
+        local dx = it.sx - cx
+        if (dir > 0 and dx > R.SIDE_EPS) or (dir < 0 and dx < -R.SIDE_EPS) then
+            if not gap or math.abs(dx) < gap then pick, gap = it, math.abs(dx) end
+        elseif math.abs(dx) > R.SIDE_EPS then
+            if not fgap or math.abs(dx) > fgap then far, fgap = it, math.abs(dx) end
+        end
+    end
+    R.side_last_n = #items -- dev118: 0 = nothing could be placed this time (the caller retries)
+    local how = "next"
+    -- dev119 (going round to the other side was not intuitive): off by
+    -- default; a new key (coop_aim_wrap) so a config saved with dev113's on does not keep it
+    if not pick and far and cfg.coop_aim_wrap == true then pick, how = far, "wrapped" end
+    local L = R.flick_log
+    L[#L + 1] = string.format("%.2f %s   -> %s (%d others; %s)", os.clock(), tostring(who or "?"),
+        pick and (how .. " " .. tostring(call(pick.e, "get_CharaIDString"))) or "no other enemy", #items,
+        tostring(R.side_dbg or ("view " .. tostring(R.view_src))))
+    R.side_dbg = nil
+    if #L > 24 then table.remove(L, 1) end
+    return pick and pick.e or nil
 end
 -- 0.9.172-dev20: camera share of a right stick when flicks are targeting: nothing for the first 0.12 s after it
 -- leaves rest, and nothing at all for a push that reaches full sideways within 0.2 s (a flick) until it is back at
 -- rest. A slow push turns the camera after that short delay.
 R.cam_gate = function(g, rx, ry, now)
-    if math.sqrt(rx * rx + ry * ry) < 0.3 then g.t0, g.fl = nil, false; return 0.0, 0.0 end
-    if not g.t0 then g.t0, g.fl = now, false end
-    if not g.fl and math.abs(rx) >= 0.85 and now - g.t0 <= 0.2 then g.fl = true end
-    if g.fl or now - g.t0 < 0.12 then return 0.0, 0.0 end
+    local F = R.FLICK
+    if math.sqrt(rx * rx + ry * ry) < F.rest then g.t0, g.fl = nil, false; return 0.0, 0.0 end -- dev111: same rest as flicks
+    if not g.t0 then g.t0, g.fl, g.ease_t0 = now, false, nil end
+    -- dev111: the same push the flick detector takes (R.FLICK) keeps the camera still
+    if not g.fl and math.abs(rx) >= F.fire and math.abs(rx) >= math.abs(ry) and now - g.t0 <= F.rise then g.fl, g.fl_t = true, now end
+    -- dev112 (reported: a small push left that slowly grew to full range did not move the camera either; flick log: held out for 5.53 s): a flick held out past R.FLICK.held (0.5 s) is
+    -- no flick any more (the detector says "held out"), so the camera takes the push from then on instead of the stick
+    -- being dead until it went back to rest.
+    -- dev114, the camera eases in when it takes over from a flick: coop_flick_cam_takeover (on; off = a
+    -- held-out flick keeps the camera still until the stick is back at rest, as before dev112), coop_flick_cam_ease
+    -- (seconds from still to the stick's full speed, smoothstep; 0 = at once).
+    -- dev124, an adjustable wait before it does: coop_flick_cam_delay (s, default 0.2; was R.FLICK.held, 0.35)
+
+
+
+
+    if g.fl and cfg.coop_flick_cam_takeover ~= false and now - g.fl_t > (cfg.coop_flick_cam_delay or 0.2) then g.fl, g.ease_t0 = false, now end
+    if g.fl or now - g.t0 < F.hold then return 0.0, 0.0 end
+    if g.ease_t0 then
+        local e = cfg.coop_flick_cam_ease or 0.6
+        local k = e > 0 and math.min(1.0, (now - g.ease_t0) / e) or 1.0
+        if k >= 1.0 then g.ease_t0 = nil else k = k * k * (3.0 - 2.0 * k); return rx * k, ry * k end
+    end
     return rx, ry
 end
 R.ta_sx = function(c)
@@ -399,25 +608,37 @@ R.ta_resolve = function(req, best, bd, cands)
         end
     elseif req == "left" or req == "right" then
         local cur = find(a.pin or coop.tgt)
-        local ds = imgui.get_display_size()
-        local cx = (cur and R.ta_sx(cur)) or (ds and ds.x * 0.5) or 960
-        local pick, gap = nil, nil
+        local vc = R.view_cam(state.pawn_chara) -- dev115: camera-based side order
+        local cx = (cur and R.view_x(vc, cur.x, cur.y, cur.z)) or 0.0
+        local items = {}
         for _, c in ipairs(cands) do
             if not (cur and same_obj(c.e, cur.e)) then
-                local sx = R.ta_sx(c)
-                if sx then
-                    local dx = sx - cx
-                    if (req == "right" and dx > 1) or (req == "left" and dx < -1) then
-                        if not gap or math.abs(dx) < gap then pick, gap = c, math.abs(dx) end
-                    end
-                end
+                local sx = R.view_x(vc, c.x, c.y, c.z)
+                if sx then items[#items + 1] = { e = c.e, sx = sx } end
             end
         end
-        if pick then a.pin = pick.e end
+        R.side_dbg = string.format("cands %d, view %s", #cands, tostring(R.view_src)) -- dev116
+        local pick = R.side_pick(items, cx, req == "right" and 1 or -1, "pawn side") -- dev113: wraps
+        if pick then a.pin = pick end
+        -- dev118 (lab and log: "-> no other enemy (0 others; cands 0)" then, 0.03 s later, "-> next (cands 3)"): the target
+        -- tick runs from more than one place in a frame and the enemy list can be empty in one of them; a flick
+        -- that met an empty list is tried again on the next ticks for up to 0.3 s instead of being lost.
+        if not pick and #items == 0 then a.req_retry, a.req_retry_until = req, os.clock() + 0.3 end
     end
     if a.pin then
         local c = find(a.pin)
         if c and brain_alive(a.pin) then return a.pin, c.d end
+        -- dev97 (reported: the target ring of a played pawn went on and off without any input; recorder: the kept target was dropped with no candidates): the candidates are the enemies in his facing cone,
+        -- so a kept target was dropped whenever he turned away. Kept while it lives and is within 1.5 x the range.
+
+        if brain_alive(a.pin) and state.pawn_chara then
+            local px, _, pz = brain_pos(state.pawn_chara)
+            local ex, _, ez = brain_pos(a.pin)
+            if px and ex then
+                local d = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
+                if d <= (coop.tgt_range or cfg.coop_target_range or 15.0) * 1.5 then return a.pin, d end
+            end
+        end
         a.pin = nil
     end
     return best, bd
@@ -462,40 +683,221 @@ R.ta_screen = function(ch)
     return nil
 end
 R.ta_calc = function() end
+-- dev128 (no target ring while aiming: Archer free aim shoots where the body faces, so the
+-- ring on the lock target only gets in the way): is the played character ch holding the aim button? Read from his
+-- own input's ButtonOnFlags (AimHold). The hip bow skills' held aim (R.hip_aim_hold) does not count: those shots go
+-- to the target, so the ring stays.
+R.aim_latch = {}
+R.aim_tail = {}
+R.aim_held_of = function(ch)
+    if not ch then return false end
+    local AIMF = S.ACTION_FLAGS and S.ACTION_FLAGS["AimHold"] or 0
+    if AIMF == 0 then return false end
+    local a = ch:get_address()
+    -- only the bow vocations aim (Archer 2, Magick Archer 8): a Mage's or Sorcerer's R1 is a shield spell (the tester)
+    local function hit(c, inp, hip, job)
+        if not (c and inp) or c:get_address() ~= a then return nil end
+        if job == nil then
+            pcall(function() job = c:call("get_Human"):call("get_JobContext"):get_field("CurrentJob") end)
+        end
+        if job ~= 2 and job ~= 8 then return false end
+        local on = ((field(inp, "ButtonOnFlags") or 0) & AIMF) ~= 0
+        -- dev130 (live log, final-2: Triad Shot fired from held aim snapped to the ogre): a skill started while the
+        -- player holds aim also turns on DPC's hip-skill hold (R.hip_aim_hold sees Job02_SkillAttack ... Prepare), which
+        -- counted as "not aiming", so DPC wrote the target again for the whole skill. Aim held before the skill
+        -- started stays aim until the button is let go (R.aim_latch, per character).
+        local res
+        if hip and hip.on then
+            res = (R.aim_latch[a] and on) and true or false
+        else
+            res = on
+        end
+        -- dev131 (live log on dev130: "still snaps"): the aimed arrow leaves as the aim button is LET GO (AimHold drops
+        -- the frame ShootNormalArrow / Shoot<Skill> starts), so DPC wrote the target that frame and the shot went to
+        -- it. Aim stays on through the shot it fired: while his upper body is in that shot or its AimCancel (dev136: or any of his skill's nodes), at most 8 s.
+        local now = os.clock()
+        if res then
+            R.aim_latch[a] = true
+            R.aim_tail[a] = nil
+            return true
+        end
+        if R.aim_latch[a] then
+            R.aim_latch[a] = nil
+            -- dev133: 3 s (Triad Shot / Whirling Arrow shoot for up to ~2 s; at 1 s the lock came back mid-skill).
+            -- dev136 (bow_aim_lab, dev135): Triad Shot from aim stays in ShootTriadShot for 5+ s, and on player 2's pawn the
+            -- face button of a skill drops AimHold (R1 + face becomes a skill press) before the skill's Prepare node, so
+            -- the aim ended at Prepare and every skill from aim snapped. The tail now lasts while the upper body is in
+            -- any of his skill's nodes (Prepare / Ready / Shoot), the aimed shot or AimCancel, up to 8 s.
+            R.aim_tail[a] = now + 8.0
+        end
+        local tail = R.aim_tail[a]
+        if tail then
+            local up = ""
+            pcall(function() local _, u = R.node_names(c); up = u or "" end)
+            if now < tail and (up:find("Shoot", 1, true) or up:find("AimCancel", 1, true) or up:find("StartAim", 1, true)
+                or up:find("SkillAttack", 1, true)) then
+                return true
+            end
+            R.aim_tail[a] = nil
+        end
+        return false
+    end
+    local r = hit(state.pawn_chara, state.pawn_input, R.hip_main, state.pawn_job)
+    if r == nil and R.s2 and R.s2.active then r = hit(R.s2.chara, R.s2.input, R.s2.hip, R.s2.job) end
+    if r == nil then
+        for _, sl in pairs(R.np and R.np.slots or {}) do
+            if sl.active then r = hit(sl.chara, sl.input, sl.hip, sl.job); if r ~= nil then break end end
+        end
+    end
+    if r == nil then r = hit(state.arisen_chara, state.arisen_input, nil, nil) end
+    return r == true
+end
+R.ta_aimfa = {}
+-- dev132 (reported on dev131: an aimed arrow now goes where it should, skills still snap to a target; dev129/130 logs: the
+-- lock-on and AimCharacter are set on the very frame a skill's Prepare node starts, before DPC can drop them): the game
+-- finds that target itself, LockOnController.findAndSetTarget (called from LockOnController.updateLockOn, which the
+-- input processor runs with the skill's lock-on option; see R.sr_rt_hook). While a played bow user aims, that search
+-- is skipped for his controller (R.free_aim_locks, by address): his skill goes where he aims, like the arrow.
+-- Main thread (the processor update DPC calls in UpdateBehavior); allocation-free when nobody aims.
+R.free_aim_locks = {}
+R.free_aim_last = -10.0
+-- marks expire after 0.5 s unrefreshed (a character no longer played never leaves his lock-on skipping)
+R.free_aim_mark = function(lk, on)
+    if not lk then return end
+    local a = lk:get_address()
+    if on then
+        local now = os.clock()
+        R.free_aim_locks[a] = now
+        R.free_aim_last = now
+    elseif R.free_aim_locks[a] then
+        R.free_aim_locks[a] = nil
+    end
+end
+R.free_aim_pre = function(args)
+    local now = os.clock()
+    if now - R.free_aim_last > 0.5 then return nil end
+    local t = R.free_aim_locks[sdk.to_int64(args[2])]
+    if not t or now - t > 0.5 then return nil end
+    R.free_aim_skips = (R.free_aim_skips or 0) + 1
+    thread.get_hook_storage()["fa_skip"] = true
+    return sdk.PreHookResult.SKIP_ORIGINAL
+end
+R.free_aim_post = function(retval)
+    local hs = thread.get_hook_storage()
+    if hs["fa_skip"] then hs["fa_skip"] = nil; return sdk.to_ptr(0) end
+    return retval
+end
+R.free_aim_hook = function()
+    if R.free_aim_hooked then return end
+    R.free_aim_hooked = true
+    local td = sdk.find_type_definition("app.LockOnController")
+    local m = td and td:get_method("findAndSetTarget")
+    if not m then R.free_aim_hook_err = "no app.LockOnController.findAndSetTarget"; return end
+    local ok, err = pcall(sdk.hook, m, R.free_aim_pre, R.free_aim_post)
+    if not ok then R.free_aim_hook_err = tostring(err) end
+end
+pcall(R.free_aim_hook)
+-- dev130: while a played bow user aims, any lock-on (the game's finder sets one as a skill starts) is dropped
+R.free_aim_unlock = function(lk, st)
+    if not lk then return end
+    local has = false
+    pcall(function() local t = lk:call("get_Target"); has = t ~= nil and t:call("get_Character") ~= nil end)
+    if has then R.ar_lock_drop(lk); st.free_unlock_n = (st.free_unlock_n or 0) + 1 end
+end
 R.ta_draw = function(hh)
     R.ta_dbg = nil
     -- dev58: the split screen has its own switch (off by default)
     local split_now = R.views_now and R.views_now()
     local mk_on = split_now and cfg.coop_aim_markers_split or (not split_now and cfg.coop_aim_markers)
-    if not (cfg.coop_aim and mk_on and coop.active and state.active) then return end
+    local pm = R.pawns_mode and R.pawns_mode()
+    if not (cfg.coop_aim and mk_on and (coop.active or pm) and state.active) then return end
     local t1 = R.ta.p1 or R.ta_p1_target()
     local t2 = coop.tgt
     if t2 and not brain_alive(t2) then t2 = nil end
+    if pm then t1 = R.s2 and R.s2.active and R.s2.tgt or nil end -- dev93: player 2's pawn (second_pawn's target)
+    if t1 and not brain_alive(t1) then t1 = nil end
+    -- dev87, small marks for everyone on a shared screen: with the
+    -- Arisen played by player 2+ on a shared screen, the Arisen's dot is his pawn-style target (R.art, what his spells
+    -- use) in his player's colour, and the pawn's dot is in player 1's colour
+    local c1, c2 = R.player_color(1), R.player_color(R.s2 and R.s2.active and R.s2.player or 2)
+    if pm then c1, c2 = R.player_color(R.s2 and R.s2.player or 2), R.player_color(1) end
+    if R.art_on and R.art_on() then
+        t1 = R.art_target()
+        c1, c2 = R.player_color(2), R.player_color(1)
+        pcall(function()
+            for pn, ch in pairs(R.players()) do
+                if ch and state.arisen_chara and ch:get_address() == state.arisen_chara:get_address() then c1 = R.player_color(pn)
+                elseif ch and state.pawn_chara and ch:get_address() == state.pawn_chara:get_address() then c2 = R.player_color(pn) end
+            end
+        end)
+    end
     local same = t1 and t2 and same_obj(t1, t2)
     local k = hh / 2160.0 * (cfg.coop_aim_size or 1.0)
     local r = 13.0 * k
     local drawn = 0
-    local function dot(ch, colix, dx, pin)
-        local x, y = R.ta_screen(ch)
+    local function dot(ch, colix, dx, pin, part, fa)
+        local x, y
+        if part then -- dev88: on the chosen part
+            local px, py, pz = R.part_pos(part)
+            local sp = px and draw.world_to_screen(Vector3f.new(px, py, pz))
+            if sp then x, y = sp.x, sp.y + 70.0 * k end
+        end
+        if not x then x, y = R.ta_screen(ch) end
         if not x then return end
         local c = (R.ta_colors[colix or 1] or R.ta_colors[1])[2]
         x, y = x + dx * k, y - 70.0 * k
-        draw.filled_circle(x, y, r + 3.0 * k, 0xD0000000, 20)
-        draw.filled_circle(x, y, r, 0xF0000000 | c, 20)
-        draw.filled_circle(x, y, r * 0.35, 0xF0FFFFFF, 12)
+        -- dev107: fa = fading-out strength (1 = solid)
+        local function A(a) return (math.floor(a * (fa or 1.0)) & 0xFF) << 24 end
+        draw.filled_circle(x, y, r + 3.0 * k, A(0xD0), 20)
+        draw.filled_circle(x, y, r, A(0xF0) | c, 20)
+        draw.filled_circle(x, y, r * 0.35, A(0xF0) | 0xFFFFFF, 12)
         if pin then
-            draw.outline_circle(x, y, r + 7.0 * k, 0xD0000000, 24)
-            draw.outline_circle(x, y, r + 6.0 * k, 0xF0000000 | c, 24)
+            draw.outline_circle(x, y, r + 7.0 * k, A(0xD0), 24)
+            draw.outline_circle(x, y, r + 6.0 * k, A(0xF0) | c, 24)
         end
         drawn = drawn + 1
     end
     -- 0.9.172-dev36: players 3+ get their dots too (P3 green, P4 magenta, P5 red, then white); dots on the same
     -- enemy sit side by side
     local list = {}
-    if t1 then list[#list + 1] = { t1, R.player_color(1), false } end
-    if t2 then list[#list + 1] = { t2, R.player_color(R.s2 and R.s2.active and R.s2.player or 2), R.ta.pin ~= nil } end
+    -- dev101: in both-pawns co-op t1 is player 2's pawn's target, and his part is his own (R.s2.part_sd)
+    local sd1 = pm and (R.s2 and R.s2.part_sd) or R.part.ar
+    local own1 = pm and R.s2 and R.s2.chara or state.arisen_chara
+    if t1 then list[#list + 1] = { t1, c1, (R.ta.p1 ~= nil and R.art_on and R.art_on()) or (pm and R.s2 and R.s2.pin ~= nil) or false, part = R.part_of(sd1, t1), own = own1 } end
+    if t2 then list[#list + 1] = { t2, c2, R.ta.pin ~= nil, part = R.part_of(R.part.pw, t2), own = state.pawn_chara } end
     for n, sl in pairs(R.np and R.np.slots or {}) do
-        if sl.active and sl.tgt and brain_alive(sl.tgt) then list[#list + 1] = { sl.tgt, R.player_color(n), sl.pin ~= nil } end
+        if sl.active and sl.tgt and brain_alive(sl.tgt) then list[#list + 1] = { sl.tgt, R.player_color(n), sl.pin ~= nil, part = R.part_of(sl.part_sd, sl.tgt), own = sl.chara } end -- dev101: his part
+    end
+    -- dev107 (reported: only a brief flash of the target ring after a hip shot at a pig): a player's dot that goes away (no target any more) fades out
+    -- over coop_aim_fade seconds on the enemy it was on, as long as that enemy lives. A new target ends the fade.
+
+    local now = os.clock()
+    local fade = cfg.coop_aim_fade or 1.0
+    R.ta_fade = R.ta_fade or {}
+    local have = {}
+    -- dev128: while his player holds aim the dot fades out over coop_aim_aim_fade seconds (and back in when he lets go)
+    local afade = cfg.coop_aim_aim_fade or 0.25
+    local dt = math.min(0.1, math.max(0.0, now - (R.ta_aim_t or now)))
+    R.ta_aim_t = now
+    for _, it in ipairs(list) do
+        have[it[2]] = true
+        local held = cfg.coop_aim_hide_aiming ~= false and it.own ~= nil and R.aim_held_of(it.own)
+        local v = R.ta_aimfa[it[2]] or 1.0
+        local step = afade > 0 and dt / afade or 1.0
+        if held then v = math.max(0.0, v - step) else v = math.min(1.0, v + step) end
+        R.ta_aimfa[it[2]] = v
+        it.fa = v
+        R.ta_fade[it[2]] = { ch = it[1], t = now, pin = it[3], part = it.part, fa = v }
+    end
+    for colix, f in pairs(R.ta_fade) do
+        if not have[colix] then
+            local age = now - f.t
+            if fade > 0 and age < fade and brain_alive(f.ch) then
+                list[#list + 1] = { f.ch, colix, f.pin, part = f.part, fa = (1.0 - age / fade) * (f.fa or 1.0) }
+            else
+                R.ta_fade[colix] = nil
+            end
+        end
     end
     local per = {}
     for _, it in ipairs(list) do
@@ -505,10 +907,122 @@ R.ta_draw = function(hh)
     end
     for _, it in ipairs(list) do
         local cnt = per[it[1]:get_address()]
-        dot(it[1], it[2], (it[4] - (cnt + 1) * 0.5) * 36, it[3])
+        if (it.fa or 1.0) > 0.01 then dot(it[1], it[2], (it[4] - (cnt + 1) * 0.5) * 36, it[3], it.part, it.fa) end
     end
     R.ta_dbg = string.format("aim: P1 %s | P2 %s%s | dots %d", t1 and "locked" or "none",
         t2 and tostring(coop.tgt_name or "?") or "none", R.ta.pin and " (kept)" or "", drawn)
+end
+
+-- 0.9.179-dev31 (reported: player 2 on a Mage had no target rings): the game's spell lock-on rings
+-- (ui020802, fed by app.Player.drawLockOnPoint) follow one character only, the Arisen, and draw in player 1's view.
+-- In co-op every other played caster gets DPC's ring on its spell target while it chants: PrepareSpell (TempStatus
+-- PrevData bit 37) on, target = the character's AimCharacter (the game's aim target, set by
+-- LockOnController.setAimTargetInfoToCharacter for every player's lock-on) or DPC's own co-op target. In split screen
+-- the ring goes only into that player's view. The character the game's rings already follow is skipped when its
+-- player's view is the one those rings draw in (player 1), or on a shared screen.
+R.cs = { n = 0, last = {} }
+R.cs_point = function(ch)
+    local tf = ch:call("get_Transform")
+    local body = tf:call("get_Position")
+    if not body then return nil end
+    local px, py, pz = body.x, body.y + 1.2, body.z
+    local a = ch:get_address()
+    local j = R.ta_joints[a]
+    if j == nil then
+        j = false
+        for _, bn in ipairs(R.ta_bones) do
+            local okj, jj = pcall(tf.call, tf, "getJointByName(System.String)", bn)
+            if okj and jj then j = jj; break end
+        end
+        R.ta_joints[a] = j
+    end
+    if j then
+        local okp, jp = pcall(j.call, j, "get_Position")
+        if okp and jp then
+            local dx, dy, dz = jp.x - body.x, jp.y - body.y, jp.z - body.z
+            if dx * dx + dy * dy + dz * dz < 144 then px, py, pz = jp.x, jp.y, jp.z end
+        end
+    end
+    return px, py, pz
+end
+local function cs_chanting(ch)
+    local ok, on = pcall(function()
+        local ts = ch:get_field("<EachTempStatus>k__BackingField")
+        return ts and (((ts:get_field("PrevData") or 0) >> 37) & 1) == 1
+    end)
+    return ok and on == true
+end
+-- who needs a DPC ring this frame: { { pn, chara, target } }
+R.cs_targets = function(split)
+    local out = {}
+    if cfg.coop_spell_rings == false or not (coop.active or (R.cp and R.cp.on)) then return out end
+    -- dev87: on one shared screen the dots above the
+    -- targets are the target marks for everyone; the big rings only in split screen (coop_spell_rings_shared to bring
+    -- them back)
+
+    if not split and cfg.coop_spell_rings_shared ~= true then return out end
+    local okp, pl = pcall(R.players)
+    if not okp or type(pl) ~= "table" then return out end
+    local gui_ch = state.arisen_chara -- in co-op the game's rings follow the Arisen (R.sr_hook swaps only solo)
+    for pn, ch in pairs(pl) do
+        if ch and cs_chanting(ch) then
+            -- dev32 (the missing rings depended on whether the Arisen is played, not on which player): the played Arisen always has the game's rings, whoever plays him
+            -- dev79 (the tester, split screen, player 2 on the Arisen: no rings on the cyclops, a gold ring sliding across the
+            -- panes): the game's rings draw on the whole screen from player 1's camera, so in split screen the Arisen
+            -- played by player 2+ gets DPC's ring in his own view, and the game's are held back (R.sr_hook)
+
+            local is_ar = gui_ch and ch:get_address() == gui_ch:get_address()
+            local art = is_ar and not split and R.art_target and R.art_target() or nil -- dev86
+            local skip = is_ar and cfg.coop_ring_arisen ~= true and not (split and pn ~= 1) and not art
+            if not skip then
+                local tgt = art
+                if not tgt then pcall(function() tgt = ch:get_field("<AimCharacter>k__BackingField") end) end
+                if not (tgt and brain_alive(tgt)) then
+                    tgt = nil
+                    if state.pawn_chara and ch:get_address() == state.pawn_chara:get_address() then tgt = coop.tgt
+                    elseif R.s2 and R.s2.active and R.s2.chara and ch:get_address() == R.s2.chara:get_address() then tgt = R.s2.tgt
+                    else
+                        for _, sl in pairs(R.np and R.np.slots or {}) do
+                            if sl.active and sl.chara and ch:get_address() == sl.chara:get_address() then tgt = sl.tgt end
+                        end
+                    end
+                    if tgt and not brain_alive(tgt) then tgt = nil end
+                end
+                if tgt then out[#out + 1] = { pn = pn, ch = ch, tgt = tgt } end
+            end
+        end
+    end
+    return out
+end
+R.cs_draw = function(hh)
+    local views = R.views_now and R.views_now()
+    local list = R.cs_targets(views ~= nil)
+    R.cs.last = list
+    if #list == 0 then return end
+    local k = hh / 2160.0 * (cfg.coop_aim_size or 1.0)
+    local t = os.clock()
+    for _, e in ipairs(list) do
+        local okw, px, py, pz = pcall(R.cs_point, e.tgt)
+        if okw and px then
+            local x, y
+            if views then
+                local v = R.view_of(views, e.pn)
+                if v then x, y = R.vproj(v, px, py, pz) end
+            else
+                local sp = draw.world_to_screen(Vector3f.new(px, py, pz))
+                if sp then x, y = sp.x, sp.y end
+            end
+            if x then
+                local c = (R.ta_colors[R.player_color(e.pn)] or R.ta_colors[1])[2]
+                local r = (46.0 + 4.0 * math.sin(t * 6.0)) * k
+                draw.outline_circle(x, y, r + 2.0 * k, 0xC0000000, 40)
+                draw.outline_circle(x, y, r, 0xF0000000 | c, 40)
+                draw.outline_circle(x, y, r * 0.55, 0xE0000000 | c, 32)
+                draw.filled_circle(x, y, 4.0 * k, 0xF0FFFFFF, 10)
+                R.cs.n = R.cs.n + 1
+            end
+        end
+    end
 end
 
 R.ta_p1_pick = function()
@@ -541,44 +1055,339 @@ R.ta_p1_pick = function()
     return best
 end
 R.ta_p1_side = function(dir)
-    local ds = imgui.get_display_size()
-    local w = ds and ds.x or 1920
     local ax, _, az = brain_pos(state.arisen_chara)
     if not ax then return nil end
-    local cx = w * 0.5
-    if R.ta.p1 then
-        local x, y, z = brain_pos(R.ta.p1)
-        local sx = x and R.ta_sx({ x = x, y = y, z = z })
-        if sx then cx = sx end
+    local vc = R.view_cam(state.arisen_chara) -- dev115: camera-based side order
+    local cx = 0.0
+    local cur = R.ta.p1 or (R.art_target and R.art_target()) -- dev86: from the Arisen's automatic target too
+    if cur then
+        local x, y, z = brain_pos(cur)
+        cx = R.view_x(vc, x, y, z) or 0.0
     end
-    local best, gap = nil, nil
+    local items = {}
     local em = sdk.get_managed_singleton("app.EnemyManager")
     local arr = em and call(em, "getAllEnemies")
     local n = arr and call(arr, "get_Count") or 0
     for i = 0, n - 1 do
         local ok, e = pcall(function() return arr[i]:get_field("_Chara") end)
-        if ok and e and brain_alive(e) and not (R.ta.p1 and same_obj(e, R.ta.p1)) then
+        if ok and e and brain_alive(e) and not (cur and same_obj(e, cur)) then
             local ex, ey, ez = brain_pos(e)
             if ex and (ex - ax) ^ 2 + (ez - az) ^ 2 <= 45.0 ^ 2 then
-                local sx = R.ta_sx({ x = ex, y = ey, z = ez })
-                if sx and sx > 0 and sx < w then
-                    local dx = sx - cx
-                    if (dir > 0 and dx > 1) or (dir < 0 and dx < -1) then
-                        if not gap or math.abs(dx) < gap then best, gap = e, math.abs(dx) end
+                local sx = R.view_x(vc, ex, ey, ez)
+                if sx then items[#items + 1] = { e = e, sx = sx } end
+            end
+        end
+    end
+    return R.side_pick(items, cx, dir, "P1 Arisen side")
+end
+-- 0.9.179-dev88, picking a monster's part with R3 held. A big monster has several lock-on points (LockOnTarget.Works: head, wings, legs ...; brain dev55).
+-- While a player holds R3 with a target, each push of his right stick (past 0.6 from rest) steps the part to the
+-- nearest one on screen in that direction; R3 released without a push keeps its old meaning (tap / long press). The
+-- part is kept while the target stays the same: his dot sits on it, his lock-on (pawn every frame, the Arisen in
+-- spells) and the Arisen's spell aim point use it. His camera stick does nothing while R3 is held.
+-- side: R.part.ar (the Arisen's player: R.tp_p1) or R.part.pw (the played pawn's player).
+
+
+R.part = { ar = {}, pw = {} }
+-- dev96 (reported: with two enemies, picking a part tended to switch enemies): while a side's part modifier is held (R3 on its pad; for
+-- player 1 also Alt or the middle button) its target is frozen: no automatic re-pick, no flick, no wheel switch. And a
+-- part picked keeps that enemy afterwards (the pawn side's kept target R.ta.pin, the Arisen side's R.ta.p1), as an R3
+-- keep does, until R3 lets go of it or it dies.
+
+R.part_freeze = function(sd)
+    if sd.hold then return true end
+    -- dev99: Alt only
+    local p1_kb = S.is_key_down_safe(0x12) == true or S.is_key_down_safe(0xA4) == true or S.is_key_down_safe(0xA5) == true
+    if not p1_kb then return false end
+    local p1_ar = false
+    pcall(function() local c1 = R.players()[1]; p1_ar = c1 and state.arisen_chara and c1:get_address() == state.arisen_chara:get_address() end)
+    return (sd == R.part.ar) == (p1_ar == true)
+end
+-- dev101: every player has a part state. Player 1 / the classic pawn side: R.part.ar / R.part.pw. Player 2's pawn in
+-- both-pawns co-op (R.s2) and players 3+ (R.np.slots): sl.part_sd = { slot = sl }, kept on the slot (sl.pin).
+R.part_sd_of = function(sl)
+    if not sl then return nil end
+    sl.part_sd = sl.part_sd or { slot = sl }
+    return sl.part_sd
+end
+-- that player's right stick is out of the camera now (R3 held, or not yet back at centre after a part pick)
+R.part_blocked = function(sd) return sd ~= nil and (sd.hold or sd.r3 or sd.cam_block) == true end
+R.part_keep = function(sd, e)
+    if sd and sd.slot then
+        sd.slot.pin, sd.slot.tgt_next = e, 0
+        return
+    end
+    if sd == R.part.pw then
+        R.ta.pin = e
+    elseif sd == R.part.ar and not (R.ta.p1 and same_obj(R.ta.p1, e)) then
+        R.ta.p1 = e
+        pcall(function() R.ta.p1_work = e:call("get_LockOnTarget"):call("get_work") end)
+    end
+end
+R.part_works = function(e)
+    local out = {}
+    pcall(function()
+        local works = e:call("get_LockOnTarget"):call("get_Works")
+        local n = works and works:call("get_Count") or 0
+        for i = 0, n - 1 do
+            local w = works:call("get_Item", i)
+            if w and w:call("get_isValid") and w:call("get_isLockOnEnable") then out[#out + 1] = w end
+        end
+    end)
+    return out
+end
+R.part_pos = function(w)
+    local ok, p = pcall(w.call, w, "calcLockOnPos")
+    if ok and p then return p.x, p.y, p.z end
+    return nil
+end
+-- the part of side sd that belongs to target e (nil: none chosen / another target)
+R.part_of = function(sd, e)
+    if not (sd and sd.work and e and sd.tgt_addr) then return nil end
+    local ok, a = pcall(e.get_address, e)
+    if ok and a == sd.tgt_addr then return sd.work end
+    return nil
+end
+-- one frame of a side: held = R3 down, rx / ry = his right stick, e = his current target. Returns true while R3 is
+-- held and the stick has been used (the R3 release must then do nothing).
+R.part_input = function(sd, held, rx, ry, e)
+    local m = math.sqrt(rx * rx + ry * ry)
+    -- dev89 (reported: when R3 is let go the stick is often still off centre and moves the camera):
+    -- after a held R3 that picked parts, his stick stays off the camera until it has been back under 0.3
+
+    if sd.cam_block and m < 0.3 then sd.cam_block = false end
+    sd.hold = held and e ~= nil
+    -- dev97 (reported: R3 + stick sometimes moved the camera): the camera is off while R3 is
+    -- held at all (sd.r3), with or without a target, and after the release if the stick was out while it was held
+    sd.r3 = held
+    if held and m >= 0.3 then sd.moved = true end
+    if not held then
+        local used = sd.used
+        if used or sd.moved then sd.cam_block = true end
+        sd.used, sd.armed, sd.moved = false, true, false
+        return used
+    end
+    if m < 0.3 then sd.armed = true end
+    -- dev92, several parts in one press: while R3 stays held, a push steps at once, then again every 0.3 s while the stick
+    -- stays out (after 0.4 s), and at once when it swings to another direction (> 45 degrees)
+
+    local now = os.clock()
+    if not e or m < 0.6 then return sd.used end
+    local ang = math.atan(rx, ry)
+    if not sd.armed then
+        local turned = sd.ang and math.abs(((ang - sd.ang + math.pi) % (2 * math.pi)) - math.pi) > math.rad(45)
+        if not turned and now < (sd.next_t or 0) then return sd.used end
+        sd.next_t = now + 0.3
+    else
+        sd.next_t = now + 0.4
+    end
+    sd.armed = false
+    sd.ang = ang
+    sd.used = true
+    R.part_step(sd, e, rx, ry)
+    return true
+end
+-- one step of side sd's part on target e toward screen direction (rx, ry) (dev94: shared by R3 + stick and the wheel)
+R.part_step = function(sd, e, rx, ry)
+    local m = math.sqrt(rx * rx + ry * ry)
+    if m < 0.01 then return true end
+    local works = R.part_works(e)
+    if #works < 2 then return true end
+    local cur = R.part_of(sd, e)
+    local cx, cy
+    local okc, cxx, cyy, czz = pcall(function()
+        if cur then return R.part_pos(cur) end
+        return R.cs_point(e)
+    end)
+    if okc and cxx then
+        local sp = draw.world_to_screen(Vector3f.new(cxx, cyy, czz))
+        if sp then cx, cy = sp.x, sp.y end
+    end
+    if not cx then return true end
+    local ux, uy = rx / m, -ry / m -- screen y grows downward; stick up = ry > 0
+    local best, bs = nil, nil
+    for _, w in ipairs(works) do
+        if not (cur and w == cur) then
+            local x, y, z = R.part_pos(w)
+            local sp = x and draw.world_to_screen(Vector3f.new(x, y, z))
+            if sp then
+                local dx, dy = sp.x - cx, sp.y - cy
+                local d = math.sqrt(dx * dx + dy * dy)
+                if d > 2.0 then
+                    local cosang = (dx * ux + dy * uy) / d
+                    if cosang > 0.5 then
+                        local sc = d * (2.0 - cosang)
+                        if not bs or sc < bs then best, bs = w, sc end
                     end
                 end
             end
         end
     end
-    return best
+    if best then
+        sd.work = best
+        sd.tgt_addr = e:get_address()
+        R.part_keep(sd, e)
+        R.ta_note("Target part")
+    end
+    return true
+end
+-- dev94: the wheel cycles a target's parts in screen order (top to bottom, then left to right), wrapping round
+R.part_cycle = function(sd, e, dir)
+    local works = R.part_works(e)
+    if #works < 2 then return end
+    local L = {}
+    for _, w in ipairs(works) do
+        local x, y, z = R.part_pos(w)
+        local sp = x and draw.world_to_screen(Vector3f.new(x, y, z))
+        if sp then L[#L + 1] = { w = w, x = sp.x, y = sp.y } end
+    end
+    if #L < 2 then return end
+    table.sort(L, function(a, b) if math.abs(a.y - b.y) > 20 then return a.y < b.y end return a.x < b.x end)
+    local cur = R.part_of(sd, e)
+    local i = 0
+    for k, it in ipairs(L) do if cur and it.w == cur then i = k end end
+    local n = (i == 0) and (dir > 0 and 1 or #L) or ((i - 1 + dir) % #L) + 1
+    sd.work, sd.tgt_addr = L[n].w, e:get_address()
+    R.part_keep(sd, e)
+    R.ta_note("Target part")
+end
+-- dev94, the mouse wheel: the keyboard and mouse are player 1's; his mouse turns the shared camera, so
+-- the wheel switches targets: up = the next enemy to the right, down = to the left; with the middle button held, up /
+-- down cycle his target's parts, up = toward the top (R.part_cycle). Read from via.hid.Mouse's device (MouseDevice.get_WheelDelta,
+-- found live). Goes to whatever player 1 plays: the Arisen (R.ta.p1, as his flick) or a pawn (coop.tgt's request).
+-- dev95: while player 1
+-- holds Alt, moving the mouse steps his target's part in that direction (every 40 px of travel, R.part_step) and the
+-- mouse does not turn the camera: app.CameraManager's mouse rotation rates (_MouseYawSpeedRate, _MousePitchSpeedRate)
+-- are 0 while Alt is held and put back when it is let go, when co-op ends and on a script reset.
+R.altm = { saved = nil, ax = 0.0, ay = 0.0, t = 0 }
+local ALT_RATES = { "_MouseYawSpeedRate", "_MousePitchSpeedRate" }
+R.alt_mouse_restore = function()
+    local A = R.altm
+    if not A.saved then return end
+    pcall(function()
+        local cm = sdk.get_managed_singleton("app.CameraManager")
+        if cm then for k, v in pairs(A.saved) do cm:set_field(k, v) end end
+    end)
+    A.saved = nil
+end
+re.on_script_reset(function() pcall(R.alt_mouse_restore) end)
+-- a frame with no tick (co-op ended, nothing played) still puts the rates back once Alt is up
+re.on_pre_application_entry("UpdateBehavior", function()
+    if R.altm.saved and (os.clock() - (R.altm.seen or 0) > 0.2) then pcall(R.alt_mouse_restore) end
+end)
+R.alt_mouse_tick = function()
+    local A, W = R.altm, R.wheel
+    local alt = S.is_key_down_safe(0x12) == true or S.is_key_down_safe(0xA4) == true or S.is_key_down_safe(0xA5) == true
+    local ui = S.is_ui_open and S.is_ui_open() or false
+    -- dev99: a tap of Alt (down and
+    -- up within 0.4 s, no wheel or mouse part pick while it was held) is player 1's R3 tap: keep the target / let it go.
+    -- The middle button is the game's (camera faces the player's direction) and DPC no longer reads it.
+    local now0 = os.clock()
+    if alt and not ui then
+        if not A.down_t then A.down_t, A.used = now0, false end
+    elseif A.down_t then
+        if not A.used and not ui and now0 - A.down_t <= 0.4 then R.alt_tap() end
+        A.down_t, A.used = nil, false
+    end
+    if not alt or ui then
+        A.ax, A.ay = 0.0, 0.0
+        R.alt_mouse_restore()
+        return
+    end
+    -- whose target: player 1's (the Arisen or his pawn), as the wheel
+    local p1_ar = false
+    pcall(function() local c1 = R.players()[1]; p1_ar = c1 and state.arisen_chara and c1:get_address() == state.arisen_chara:get_address() end)
+    local sd = p1_ar and R.part.ar or R.part.pw
+    local cur = p1_ar and (R.ta.p1 or (R.art_target and R.art_target()) or R.ta_p1_target()) or coop.tgt
+    if cur and not brain_alive(cur) then cur = nil end
+    if not cur then R.alt_mouse_restore(); return end
+    A.seen = os.clock()
+    if not A.saved then
+        local cm = sdk.get_managed_singleton("app.CameraManager")
+        if not cm then return end
+        A.saved = {}
+        for _, k in ipairs(ALT_RATES) do A.saved[k] = cm:get_field(k); cm:set_field(k, 0.0) end
+    end
+    local ok, d = pcall(W.dev.call, W.dev, "get_DeltaPosition")
+    if not (ok and d) then return end
+    A.ax, A.ay = A.ax + (d.x or 0.0), A.ay + (d.y or 0.0)
+    local now = os.clock()
+    if A.ax * A.ax + A.ay * A.ay >= 40.0 * 40.0 and now >= A.t then
+        R.part_step(sd, cur, A.ax, -A.ay) -- screen y grows downward; R.part_step takes stick axes (up = +)
+        A.ax, A.ay, A.t = 0.0, 0.0, now + 0.15
+        A.used = true -- dev99: not a tap
+    end
+end
+-- dev99: player 1's Alt tap = his R3 tap, on whichever side he plays (the Arisen: R.ta.p1_alt_tap, read by
+-- R.ta_p1_tick; a pawn: R.ta.req = "toggle", as ta_p2_input does for R3)
+R.alt_tap = function()
+    -- dev100: also with both players on pawns (pawns mode, coop.active false), where player 1's side is his pawn
+    if not ((coop.active or (R.pawns_mode and R.pawns_mode())) and cfg.coop_aim) then return end
+    local p1_ar = false
+    pcall(function() local c1 = R.players()[1]; p1_ar = c1 and state.arisen_chara and c1:get_address() == state.arisen_chara:get_address() end)
+    R.alt_tap_n = (R.alt_tap_n or 0) + 1
+    if p1_ar then R.ta.p1_alt_tap = true else R.ta.req = "toggle" end
+end
+R.wheel = { n = 0 }
+R.wheel_tick = function()
+    if cfg.coop_aim_wheel == false or not cfg.coop_aim then R.alt_mouse_restore(); return end
+    local W = R.wheel
+    if not W.dev then
+        local ok, d = pcall(function()
+            return sdk.call_native_func(sdk.get_native_singleton("via.hid.Mouse"), sdk.find_type_definition("via.hid.Mouse"), "get_Device")
+        end)
+        if not (ok and d) then W.err = "no mouse device"; return end
+        W.dev = d
+    end
+    pcall(R.alt_mouse_tick)
+    local ok, delta = pcall(W.dev.call, W.dev, "get_WheelDelta")
+    if not ok or type(delta) ~= "number" or math.abs(delta) < 0.5 then return end
+    if S.is_ui_open and S.is_ui_open() then return end
+    local dir = delta > 0 and 1 or -1
+    -- dev95 (pressing the wheel while rolling it is awkward, and the game uses that button):
+    -- Alt held (either; the key check only sees the generic 0x12) + wheel = parts. dev99: the middle button no longer.
+
+    local alt = S.is_key_down_safe(0x12) == true or S.is_key_down_safe(0xA4) == true or S.is_key_down_safe(0xA5) == true
+    local mid = alt
+    W.alt = alt
+    if alt and R.altm then R.altm.used = true end -- dev99: Alt + wheel is not a tap
+    local p1_ar = state.arisen_chara ~= nil and not (R.arisen_played_by_p2 and R.arisen_played_by_p2())
+        and ((coop.active and not (R.cp and R.cp.mode == "pawns")) or (R.art_played and R.art_played()))
+    pcall(function()
+        local P = R.players()
+        local c1 = P[1]
+        if c1 and state.arisen_chara then p1_ar = c1:get_address() == state.arisen_chara:get_address() end
+    end)
+    W.n = W.n + 1
+    if p1_ar then
+        local cur = R.ta.p1 or (R.art_target and R.art_target()) or R.ta_p1_target()
+        if mid then
+            if cur then R.part_cycle(R.part.ar, cur, -dir) end
+        else
+            local pick = R.ta_p1_side(dir)
+            if pick then
+                R.ta_p1_release()
+                R.ta.p1 = pick
+                pcall(function() R.ta.p1_work = pick:call("get_LockOnTarget"):call("get_work") end)
+                R.ta_note("Player 1: next target")
+            end
+        end
+    else
+        if mid then
+            local cur = coop.tgt
+            if cur and brain_alive(cur) then R.part_cycle(R.part.pw, cur, -dir) end
+        else
+            R.ta.req = dir > 0 and "right" or "left"
+        end
+    end
 end
 R.ta_p1_release = function()
     local t = R.ta
     if t.p1_set and state.arisen_lockon_ctrl then
         pcall(function()
             if t.p1_work then state.arisen_lockon_ctrl:call(REMOVE_TARGET_SIG, t.p1_work) end
-            state.arisen_lockon_ctrl:call("clearLockOn")
         end)
+        R.ar_lock_drop(state.arisen_lockon_ctrl) -- dev90: lock-on and AimCharacter
     end
     t.p1, t.p1_work, t.p1_set = nil, nil, false
 end
@@ -592,9 +1401,16 @@ R.ta_p1_tick = function()
     t.p1_frame = os.clock()
     local pv = (R.pad_values and R.pad_values() or {})
     local r3 = pv.RStickPush or 0x2000
-    local down = R.tp_on() and (R.tp_p1().b & r3) ~= 0 or false
-    if not down then down = S.is_key_down_safe(0x04) == true end
-    local edge = down and not t.p1_was
+    local down = R.tp_on() and (R.tp_p1().b & r3) ~= 0 or false -- dev99: the middle mouse button no longer (Alt tap below)
+    -- dev88: R3 held + right stick = parts of the current target; the pick / release happens when R3 is let go, if
+    -- the stick wasn't used
+    local cur_t = t.p1 or (R.art_target and R.art_target()) or nil
+    local pdn = R.tp_on() and (R.tp_p1().b & r3) ~= 0 or false
+    local pp = R.tp_on() and R.tp_p1() or {}
+    local used = cfg.coop_aim_parts ~= false and R.part_input(R.part.ar, pdn, pp.rx or 0.0, pp.ry or 0.0, cur_t) or false
+    local edge = (not down) and t.p1_was and not used
+    if cfg.coop_aim_parts == false then edge = down and not t.p1_was end
+    if t.p1_alt_tap then edge = true; t.p1_alt_tap = false end -- dev99: player 1's Alt tap
     t.p1_was = down
     if t.p1 and not brain_alive(t.p1) then R.ta_p1_release() end
     if t.p1 then
@@ -607,14 +1423,33 @@ R.ta_p1_tick = function()
     if R.tp_on() and cfg.coop_aim_p1_flick ~= false then
         local p = R.tp_p1()
         t.f1 = t.f1 or {}
+        t.f1.who = "P1 Arisen side"
         local d = R.flick_step(t.f1, p.rx or 0.0, p.ry or 0.0, os.clock())
-        if d and ((cfg.coop_cam_turn or "p1") ~= "p1" or t.p1) then
+        if R.part.ar.hold or R.part_freeze(R.part.ar) then d = nil end -- dev88/96: picking parts: no enemy switch
+        if d and ((cfg.coop_cam_turn or "p1") ~= "p1" or t.p1 or (R.art_target and R.art_target())) then -- dev86: or the Arisen's automatic target
             local pick = R.ta_p1_side(d)
             if pick then
                 R.ta_p1_release()
                 t.p1 = pick
                 pcall(function() t.p1_work = pick:call("get_LockOnTarget"):call("get_work") end)
                 R.ta_note("Player 1: next target")
+            end
+        end
+    end
+    if edge and R.art_on and R.art_on() then
+        -- dev97 (reported: player 2's R3 click often seemed to do nothing): with the automatic target the
+        -- centre pick was usually that same enemy, so the tap did nothing visible. Now, as on a pawn: keep the
+        -- target he has, or (kept) go back to automatic.
+        edge = false
+        if t.p1 then
+            R.ta_p1_release()
+            R.ta_note("Arisen: automatic target")
+        else
+            local k = R.art.tgt or R.ta_p1_pick()
+            if k then
+                t.p1 = k
+                pcall(function() t.p1_work = k:call("get_LockOnTarget"):call("get_work") end)
+                R.ta_note("Arisen: target kept")
             end
         end
     end
@@ -639,124 +1474,424 @@ R.ta_p1_tick = function()
         local b = (R.tp_on() and R.tp_p1().b) or S.pad_buttons or 0
         -- 0.9.172-dev11: face buttons and shoulders / triggers only. coop-aim-2 showed the lock-on held while only
         -- walking: the merged pad word also carries the stick as Emu* direction bits (EmuLup 0x100000 ...) and the d-pad.
-        b = b & ((pv.RUp or 0x10) | (pv.RDown or 0x20) | (pv.RLeft or 0x40) | (pv.RRight or 0x80)
-            | (pv.LTrigTop or 0x100) | (pv.LTrigBottom or 0x200) | (pv.RTrigTop or 0x400) | (pv.RTrigBottom or 0x800))
-        if b ~= 0 or S.is_key_down_safe(0x01) or S.is_key_down_safe(0x02) then t.p1_fight_t = os.clock() end
+        -- dev90: not LT / LB. LT sheathes, LB only opens the skills (a
+        -- skill press is a face button): with them in, a sheathe held the lock-on and snapped his run (dev89)
+        -- dev91: new presses only (a held button kept it on while he ran), and not RT (Grab)
+        b = b & ((pv.RUp or 0x10) | (pv.RDown or 0x20) | (pv.RLeft or 0x40) | (pv.RRight or 0x80) | (pv.RTrigTop or 0x400))
+        local mb = (S.is_key_down_safe(0x01) or S.is_key_down_safe(0x02)) and 1 or 0
+        local newp = (b & ~(t.p1_prev_b or 0)) ~= 0 or (mb == 1 and (t.p1_prev_m or 0) == 0)
+        t.p1_prev_b, t.p1_prev_m = b, mb
+        if newp then t.p1_fight_t = os.clock() end
         fighting = os.clock() - (t.p1_fight_t or -10) < (cfg.coop_aim_p1_assist_secs or 1.0)
     end)
-    if t.p1 and t.p1_work and cfg.coop_aim_p1_assist and state.arisen_lockon_ctrl and (fighting or cfg.coop_aim_p1_assist_always) then
+    -- 0.9.179-dev84 (reported: the odd running happens only with the Arisen, not on a pawn; recorder: the Arisen played by player 2 turned to face an enemy and
+    -- ran at it whatever the stick). The assist puts PLAYER 1's target on the ARISEN's lock-on, made when player 1 always
+    -- played the Arisen. With player 2+ on the Arisen it locked player 2's character onto player 1's enemy, and
+    -- "fighting" read R.tp_p1() - in that arrangement player 2's controller (roles swapped) - so player 2's own casts
+    -- kept it on; lock-on makes "up" mean "toward the target" (0.9.172-dev9). Only while player 1 plays the Arisen now.
+
+    local p1_on_arisen = not (R.arisen_played_by_p2 and R.arisen_played_by_p2()) and not (R.art_on and R.art_on()) -- dev89
+    if t.p1 and t.p1_work and cfg.coop_aim_p1_assist and p1_on_arisen and state.arisen_lockon_ctrl and (fighting or cfg.coop_aim_p1_assist_always) then
         local ok = pcall(function()
-            state.arisen_lockon_ctrl:call(SET_TARGET_SIG, t.p1_work, false, false)
+            state.arisen_lockon_ctrl:call(SET_TARGET_SIG, R.part_of(R.part.ar, t.p1) or t.p1_work, false, false)
             state.arisen_lockon_ctrl:call("setAimTargetInfoToCharacter")
         end)
         t.p1_set = ok
     elseif t.p1_set and state.arisen_lockon_ctrl then
         pcall(function()
             if t.p1_work then state.arisen_lockon_ctrl:call(REMOVE_TARGET_SIG, t.p1_work) end
-            state.arisen_lockon_ctrl:call("clearLockOn")
         end)
+        R.ar_lock_drop(state.arisen_lockon_ctrl)
         t.p1_set = false
     end
 end
 
-coop_target_tick = function()
-    pcall(R.ta_p1_tick)
-    if not (coop.active and cfg.coop_auto_target and native.lock and state.pawn_chara) then return end
-    if state.pawn_job == 4 and not cfg.coop_target_thief then return end
-    local lk, pw = native.lock, state.pawn_chara
-    if state.arisen_lockon_ctrl and same_obj(lk, state.arisen_lockon_ctrl) then return end -- never player 1's
+-- 0.9.179-dev86 (the tester, shared-screen classic co-op, player 2 on the Arisen: his big target ring follows his body, so he could not switch it with a flick; it worked for the plain magic bolt, not for chanted spells). The game picks a chanted spell's target from his lock-on,
+-- which follows his body. On one shared screen, with the Arisen played by player 2+, he now gets a played pawn's
+-- target: automatic from where he faces (same range, cone, stickiness and grace as coop_target_tick), switched by his
+-- player's flick or R3 (the existing "player 1" pick, R.ta.p1, which in that arrangement reads his controller,
+-- R.tp_p1). His game lock-on is set to it only while he is in a spell (bits 36 / 37): a lock-on held while he runs
+-- turns "up" into "toward the target" (0.9.172-dev9, dev84). The game's rings for him are held back and DPC's ring is
+-- drawn (R.cs_targets). Split screen and player 1 on the Arisen: unchanged. Switch: coop_shared_ar_target.
+-- dev90: dropping a lock-on DPC set on the Arisen also clears his aim target (Character.AimCharacter, which
+-- setAimTargetInfoToCharacter wrote and the game turns him toward)
+
+
+
+
+R.ar_lock_drop = function(lk)
+    pcall(function() lk:call("clearLockOn") end)
+    pcall(function() lk:call("clearCharacterAimTargetInfo") end)
+end
+R.art = { tgt = nil, next = 0, miss_t = nil, set = false, sets = 0 }
+-- dev89 (the tester, player 1 on the Arisen, shared screen: gold rings that did not match the chosen part, and sheathing (LT) snapped the run toward the target):
+-- whoever plays the Arisen on a shared screen gets this target, player 1 too. The player-1 assist (R.ta_p1_tick), which
+-- held his lock-on for 1 s after any face / shoulder / trigger press - LT (sheathe) included - is off then.
+
+R.art_played = function()
+    local ar = state.arisen_chara
+    if not ar then return false end
+    local ok, on = pcall(function()
+        for _, ch in pairs(R.players()) do if ch and ch:get_address() == ar:get_address() then return true end end
+        return false
+    end)
+    return ok and on == true
+end
+R.art_on = function()
+    return cfg.coop_shared_ar_target ~= false and state.arisen_chara ~= nil and R.shared_coop ~= nil and R.shared_coop()
+        and R.art_played()
+end
+R.art_target = function()
+    local a = R.art
+    if not R.art_on() then return nil end
+    if R.ta.p1 and brain_alive(R.ta.p1) then return R.ta.p1 end
+    if a.tgt and brain_alive(a.tgt) then return a.tgt end
+    return nil
+end
+R.art_tick = function()
+    local a = R.art
+    local ar = state.arisen_chara
+    if not R.art_on() then
+        if a.set and state.arisen_lockon_ctrl then R.ar_lock_drop(state.arisen_lockon_ctrl) end
+        a.tgt, a.set = nil, false
+        return
+    end
     local now = os.clock()
-    local areq = cfg.coop_aim and R.ta.req
-    if areq then R.ta.req = nil; coop.tgt_next = 0 end
-    if now >= (coop.tgt_next or 0) then
-        coop.tgt_next = now + 0.1
-        local px, _, pz = brain_pos(pw)
-        if not px then return end
-        local face = brain_facing(pw)
-        local r, cone = cfg.coop_target_range or 15.0, math.rad(cfg.coop_target_cone or 75.0)
-        if cfg.coop_target_game_ranges then r = R.lock_range_now() or r end
-        coop.tgt_range = r
-        local best, bs, bd = nil, nil, nil
-        local cands = {}
-        local em = sdk.get_managed_singleton("app.EnemyManager")
-        local arr = em and call(em, "getAllEnemies")
-        local n = arr and call(arr, "get_Count") or 0
-        for i = 0, n - 1 do
-            local ok, e = pcall(function() return arr[i]:get_field("_Chara") end)
-            if ok and e and brain_alive(e) then
-                local ex, ey, ez = brain_pos(e)
-                if ex then
-                    -- 0.9.172-dev24: measured to the body's edge, not its centre: coop-climb-2 had no automatic target
-                    -- on a cyclops right next to player 2 (its centre is metres inside it) until he was very close
-                    local dc = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
-                    local rad = R.body_radius(e)
-                    local d = math.max(0.0, dc - rad)
-                    -- 0.9.172-dev15: kept / flick targets come from this list. At r * 1.5 a short-range vocation (5 m
-                    -- lock-on) lost its kept goblin 9 - 13 m away the moment it moved (coop-aim-3: the ring jumped to
-                    -- the nearest enemy). Kept and flicked targets may be up to coop_aim_keep_range away.
-                    local cr = r * 1.5
-                    if cfg.coop_aim then cr = math.max(cr, cfg.coop_aim_keep_range or 30.0) end
-                    if d <= cr then cands[#cands + 1] = { e = e, x = ex, y = ey, z = ez, d = d } end
-                    local off = math.abs(brain_angdiff(math.atan(ex - px, ez - pz), face))
-                    -- dev25: a big body fills more of the view: the cone counts from its nearest edge
-                    if rad > 0.0 then off = math.max(0.0, off - math.atan(rad, math.max(dc, 0.1))) end
-                    local keep = same_obj(e, coop.tgt) and 0.7 or 1.0 -- stickiness: don't flick between two enemies
-                    if d <= r and (off <= cone or d <= 5.0) then
-                        local score = d * (1.0 + off / math.pi * 2.0) * keep
-                        if not bs or score < bs then best, bs, bd = e, score, d end
+    if R.part_freeze(R.part.ar) and a.tgt and brain_alive(a.tgt) then a.next = now + 0.1 end -- dev96: frozen while picking parts
+    if now >= a.next then
+        a.next = now + 0.1
+        local px, _, pz = brain_pos(ar)
+        if px then
+            local face = brain_facing(ar)
+            local r, cone = cfg.coop_target_range or 15.0, math.rad(cfg.coop_target_cone or 75.0)
+            if cfg.coop_target_game_ranges and R.lock_range_now then r = R.lock_range_now() or r end
+            local best, bs, held = nil, nil, nil
+            local em = sdk.get_managed_singleton("app.EnemyManager")
+            local arr = em and call(em, "getAllEnemies")
+            local n = arr and call(arr, "get_Count") or 0
+            for i = 0, n - 1 do
+                local ok, e = pcall(function() return arr[i]:get_field("_Chara") end)
+                if ok and e and brain_alive(e) then
+                    local ex, _, ez = brain_pos(e)
+                    if ex then
+                        local dc = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
+                        local rad = R.body_radius(e)
+                        local d = math.max(0.0, dc - rad)
+                        local off = math.abs(brain_angdiff(math.atan(ex - px, ez - pz), face))
+                        if rad > 0.0 then off = math.max(0.0, off - math.atan(rad, math.max(dc, 0.1))) end
+                        local mine = a.tgt and same_obj(e, a.tgt)
+                        if mine then held = { d = d, off = off } end
+                        local keep = mine and 0.7 or 1.0
+                        if d <= r and (off <= cone or d <= 5.0) then
+                            local score = d * (1.0 + off / math.pi * 2.0) * keep
+                            if not bs or score < bs then best, bs = e, score end
+                        end
                     end
                 end
             end
-        end
-        -- 0.9.172: the automatic target stays a moment after leaving the pawn's view cone (it turned to attack): the
-        -- marker blinked off and on in coop-aim-1 (0.1-0.2 s gaps)
-        if not best and coop.tgt and brain_alive(coop.tgt) then
-            local held = nil
-            for _, c in ipairs(cands) do if same_obj(c.e, coop.tgt) then held = c end end
-            if held and held.d <= r * 1.2 then
-                -- dev25: the markers "popped in and out" on a cyclops (coop-climb-2): the automatic target was dropped
-                -- 0.6 s after the archer turned away to shoot or move. It now stays while it is in range and not
-                -- behind her (within 150 degrees of where she faces), and coop_target_grace (1.5 s) more when behind.
-                local off = math.abs(brain_angdiff(math.atan(held.x - px, held.z - pz), face))
-                if off <= math.rad(150) then
-                    best, bd = coop.tgt, held.d
-                    coop.tgt_miss_t = nil
-                else
-                    coop.tgt_miss_t = coop.tgt_miss_t or now
-                    if now - coop.tgt_miss_t < (cfg.coop_target_grace or 1.5) then best, bd = coop.tgt, held.d end
+            -- dev128 (pig-ring-3 recording, P2 Sorcerer on the Arisen: the ring showed while chanting and went away at the cast): a target the game picked (an animal, not in EnemyManager's list) was only kept while the game's
+            -- lock-on held it, and the game lets go as the spell is cast. It is now kept like an enemy of DPC's own: while
+            -- in range and in front, plus the grace behind him. Still marked the game's, so DPC writes nothing for it.
+
+            local kept_game = false
+            if not best and not held and a.tgt and a.tgt_game and brain_alive(a.tgt) then
+                local ex, _, ez = brain_pos(a.tgt)
+                if ex then
+                    local dc = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
+                    local d = math.max(0.0, dc - R.body_radius(a.tgt))
+                    held = { d = d, off = math.abs(brain_angdiff(math.atan(ex - px, ez - pz), face)) }
+                    kept_game = true
                 end
             end
-        else
-            coop.tgt_miss_t = nil
+            if not best and held and held.d <= r * 1.2 then
+                if held.off <= math.rad(150) then best, a.miss_t = a.tgt, nil
+                else
+                    a.miss_t = a.miss_t or now
+                    if now - a.miss_t < (cfg.coop_target_grace or 1.5) then best = a.tgt end
+                end
+            elseif best then a.miss_t = nil end
+            -- dev105, an animal is a target only when the game picked it: as dev104 on the
+            -- pawn side, with no DPC target the game's own lock-on pick (an animal, a harpy past DPC's range) is the
+            -- Arisen player's ring. Not the target DPC is dropping this tick (the controller may still hold it).
+            local game_pick = nil
+            if not best and cfg.coop_target_follow_game ~= false and state.arisen_lockon_ctrl then
+                pcall(function()
+                    local t = state.arisen_lockon_ctrl:call("get_Target")
+                    local g = t and t:call("get_Character")
+                    if g and brain_alive(g) and not same_obj(g, ar) and not (same_obj(g, a.tgt) and not a.tgt_game) -- dev108
+                        and not (state.pawn_chara and same_obj(g, state.pawn_chara)) then
+                        best = g
+                        game_pick = g
+                        R.tgt_game_ar_n = (R.tgt_game_ar_n or 0) + 1
+                    end
+                end)
+            end
+            if kept_game and best and not game_pick and same_obj(best, a.tgt) then game_pick = best end
+            a.tgt = best
+            a.tgt_game = (best ~= nil and game_pick ~= nil and same_obj(best, game_pick)) or nil
         end
-        if cfg.coop_aim then best, bd = R.ta_resolve(areq, best, bd, cands) end
-        if not same_obj(best, coop.tgt) then
-            coop.tgt, coop.tgt_work = best, nil
-            if best then pcall(function() coop.tgt_work = best:call("get_LockOnTarget"):call("get_work") end) end
-            coop.tgt_name = best and tostring(call(best, "get_CharaIDString")) or nil
-            coop.tgt_dist = bd
-            if coop.tgt_set and not best then
-                pcall(lk.call, lk, "clearLockOn")
-                coop.tgt_set = false
+    end
+    -- the game's lock-on: his target while he is in a spell, nothing of DPC's otherwise
+    local lk = state.arisen_lockon_ctrl
+    if not lk then return end
+    local in_spell = false
+    pcall(function()
+        local ts = ar:get_field("<EachTempStatus>k__BackingField")
+        local d = (ts:get_field("Data") or 0) | (ts:get_field("PrevData") or 0)
+        in_spell = ((d >> 36) & 3) ~= 0
+    end)
+    -- dev89: also for 0.6 s after an attack press (face buttons, RB, RT; mouse buttons when player 1 plays him), so
+    -- his bolts, arrows and swings go to it too. Not LT / LB: sheathing held the lock-on and snapped his run (the tester)
+    pcall(function()
+        local pv = (R.pad_values and R.pad_values() or {})
+        local b = (R.tp_on() and R.tp_p1().b) or 0
+        -- dev91 (reported: R2 still set off the snapped run on player 2's Arisen): a HELD button kept the window open (the 0.15 s
+        -- "moving ends it" never came), and R2 / RT is Grab, not an attack. New presses only, face buttons and RB.
+        b = b & ((pv.RUp or 0x10) | (pv.RDown or 0x20) | (pv.RLeft or 0x40) | (pv.RRight or 0x80) | (pv.RTrigTop or 0x400))
+        local mouse = not (R.arisen_played_by_p2 and R.arisen_played_by_p2()) and (S.is_key_down_safe(0x01) or S.is_key_down_safe(0x02))
+        local mb = mouse and 1 or 0
+        local newp = (b & ~(a.prev_b or 0)) ~= 0 or (mb == 1 and (a.prev_m or 0) == 0)
+        a.prev_b, a.prev_m = b, mb
+        if newp then a.fight_t = now end
+    end)
+    local fighting = now - (a.fight_t or -10) < 0.6
+    -- dev90: moving ends it at once (left stick pushed, no attack press for 0.15 s): a lock-on while he runs turns "up"
+    -- into "toward the target"
+    if fighting and now - (a.fight_t or -10) > 0.15 then
+        pcall(function()
+            local q = R.tp_on() and R.tp_p1() or {}
+            local lx, ly = q.lx or 0.0, q.ly or 0.0
+            if lx * lx + ly * ly > 0.25 then fighting = false end
+            if not (R.arisen_played_by_p2 and R.arisen_played_by_p2()) and R.wasd then local kx, ky = R.wasd(); if (kx or 0) ~= 0 or (ky or 0) ~= 0 then fighting = false end end
+        end)
+    end
+    local t = R.art_target()
+    -- dev108: a target the game itself picked is left to the game: nothing written, and its lock-on never dropped
+    local game_t = t and a.tgt_game and same_obj(t, a.tgt) and not R.ta.p1
+    if game_t then a.set = false end
+    -- dev129: not while a bow user holds aim (free aim follows his body)
+    local aim_free = cfg.coop_free_aim ~= false and R.aim_held_of(ar)
+    R.free_aim_mark(lk, aim_free) -- dev132
+    if aim_free then R.free_aim_unlock(lk, a) end
+    if (in_spell or fighting) and t and not game_t and not aim_free then
+        local ok = pcall(function()
+            local w = R.part_of(R.part.ar, t) or t:call("get_LockOnTarget"):call("get_work")
+            lk:call(SET_TARGET_SIG, w, false, false)
+            lk:call("setAimTargetInfoToCharacter")
+        end)
+        if ok then a.set = true; a.sets = a.sets + 1 end
+    elseif a.set then
+        R.ar_lock_drop(lk)
+        a.set = false
+    end
+end
+-- dev93 (the tester, both on pawns, shared screen: player 1's pawn had no target mark. On a shared screen nobody aims with the camera, so everyone needs one). Co-op with both players on pawns ("pawns" mode,
+-- coop.active false) had no DPC target for player 1's pawn and no dots. Now player 1's pawn there gets the played
+-- pawn's target (this function), read from his own controller (R.tp_p1: flicks, R3, R3 + stick parts), and the dots
+-- show both pawns' targets.
+
+
+R.pawns_mode = function()
+    return R.cp ~= nil and R.cp.on == true and R.cp.mode == "pawns" and state.active == true and not coop.active
+end
+local function now_c() return os.clock() end
+-- dev135: rule 6a, per player, not per character. The main played pawn (coop_target_tick) and player 2's pawn /
+-- players 3+ (R.s2_target) had two copies of the automatic target, the game-pick rules and the lock-on write, and the
+-- copies had drifted apart (player 2's had no body-edge distance, no keep-in-front / grace rule, no keep range, and
+-- took another played character as the game's pick). Both now call these two functions. st is that player's target
+-- state (coop for the main played pawn, the slot for the others): tgt, tgt_work, tgt_set, tgt_game, tgt_miss_t.
+-- R.tgt_pick: one 0.1 s pick for character ch on lock-on lk. resolve(best, d, cands) may change the pick (flicks,
+-- kept targets, part picking). Returns the new target and its distance, or false when ch has no position.
+
+R.tgt_pick = function(st, ch, lk, r, resolve)
+    local now = os.clock()
+    local px, _, pz = brain_pos(ch)
+    if not px then return false end
+    local face = brain_facing(ch)
+    local cone = math.rad(cfg.coop_target_cone or 75.0)
+    local best, bs, bd = nil, nil, nil
+    local cands = {}
+    local em = sdk.get_managed_singleton("app.EnemyManager")
+    local arr = em and call(em, "getAllEnemies")
+    local n = arr and call(arr, "get_Count") or 0
+    for i = 0, n - 1 do
+        local ok, e = pcall(function() return arr[i]:get_field("_Chara") end)
+        if ok and e and brain_alive(e) then
+            local ex, ey, ez = brain_pos(e)
+            if ex then
+                -- 0.9.172-dev24: measured to the body's edge, not its centre: coop-climb-2 had no automatic target
+                -- on a cyclops right next to player 2 (its centre is metres inside it) until he was very close
+                local dc = math.sqrt((ex - px) ^ 2 + (ez - pz) ^ 2)
+                local rad = R.body_radius(e)
+                local d = math.max(0.0, dc - rad)
+                -- 0.9.172-dev15: kept / flick targets come from this list. At r * 1.5 a short-range vocation (5 m
+                -- lock-on) lost its kept goblin 9 - 13 m away the moment it moved (coop-aim-3: the ring jumped to
+                -- the nearest enemy). Kept and flicked targets may be up to coop_aim_keep_range away.
+                local cr = r * 1.5
+                if cfg.coop_aim then cr = math.max(cr, cfg.coop_aim_keep_range or 30.0) end
+                if d <= cr then cands[#cands + 1] = { e = e, x = ex, y = ey, z = ez, d = d } end
+                local off = math.abs(brain_angdiff(math.atan(ex - px, ez - pz), face))
+                -- dev25: a big body fills more of the view: the cone counts from its nearest edge
+                if rad > 0.0 then off = math.max(0.0, off - math.atan(rad, math.max(dc, 0.1))) end
+                local keep = same_obj(e, st.tgt) and 0.7 or 1.0 -- stickiness: don't flick between two enemies
+                if d <= r and (off <= cone or d <= 5.0) then
+                    local score = d * (1.0 + off / math.pi * 2.0) * keep
+                    if not bs or score < bs then best, bs, bd = e, score, d end
+                end
             end
         end
-        coop.tgt_dist = bd
-        if now >= (coop.tgt_status_t or 0) then coop.tgt_status_t = now + 0.5; coop.tgt_status_due = true end
     end
-    if coop.tgt_work then
+    -- 0.9.172: the automatic target stays a moment after leaving the view cone (he turned to attack): the marker
+    -- blinked off and on in coop-aim-1 (0.1-0.2 s gaps)
+    if not best and st.tgt and brain_alive(st.tgt) then
+        local held = nil
+        for _, c in ipairs(cands) do if same_obj(c.e, st.tgt) then held = c end end
+        if held and held.d <= r * 1.2 then
+            -- dev25: the markers "popped in and out" on a cyclops (coop-climb-2): the automatic target was dropped
+            -- 0.6 s after the archer turned away to shoot or move. It now stays while it is in range and not
+            -- behind her (within 150 degrees of where she faces), and coop_target_grace (1.5 s) more when behind.
+            local off = math.abs(brain_angdiff(math.atan(held.x - px, held.z - pz), face))
+            if off <= math.rad(150) then
+                best, bd = st.tgt, held.d
+                st.tgt_miss_t = nil
+            else
+                st.tgt_miss_t = st.tgt_miss_t or now
+                if now - st.tgt_miss_t < (cfg.coop_target_grace or 1.5) then best, bd = st.tgt, held.d end
+            end
+        end
+    else
+        st.tgt_miss_t = nil
+    end
+    -- dev104 (the tester, P2 Archer in shared screen: shots hit enemies that had no target mark yet, such as far harpies and animals). A played pawn's
+    -- processor runs the game's own target finder on its lock-on. DPC writes its target into it; with no DPC target (an
+    -- animal is not in EnemyManager's list, a harpy out past DPC's range or cone) the finder picks one by itself and
+    -- hip shots home in on it, with no ring. The finder's pick becomes the DPC target when DPC has none, so the ring
+    -- shows what the shot goes to. Never another played character.
+
+    local game_pick = nil
+    if not best and cfg.coop_target_follow_game ~= false then
+        pcall(function()
+            local t = lk:call("get_Target")
+            local g = t and t:call("get_Character")
+            -- not the target DPC is dropping this tick: the controller still holds it until the clearLockOn below,
+            -- and taking it back would keep an automatic target for ever. The finder's next pick counts.
+            -- dev108 (reported: player 1's arrow went over the pig): only a target DPC picked itself and is
+            -- dropping is refused; the game's own pick, adopted on the tick before, is kept.
+            local dropping = same_obj(g, st.tgt) and not st.tgt_game
+            if g and brain_alive(g) and not same_obj(g, ch) and not dropping and not R.tgt_is_played(g) then
+                local gx, gy, gz = brain_pos(g)
+                if gx then
+                    best, bd = g, math.sqrt((gx - px) ^ 2 + (gz - pz) ^ 2)
+                    game_pick = g
+                    cands[#cands + 1] = { e = g, x = gx, y = gy, z = gz, d = bd }
+                    R.tgt_game_n = (R.tgt_game_n or 0) + 1
+                    R.tgt_game_last = tostring(call(g, "get_CharaIDString"))
+                end
+            end
+        end)
+    end
+    if resolve then best, bd = resolve(best, bd, cands) end
+    -- dev108: a target the game picked is the game's: DPC writes nothing into the lock-on for it and never clears it
+    local was_game = st.tgt_game
+    st.tgt_game = (best ~= nil and game_pick ~= nil and same_obj(best, game_pick)) or nil
+    if st.tgt_game then st.tgt_set = false end
+    if not same_obj(best, st.tgt) then
+        st.tgt, st.tgt_work = best, nil
+        if best and not st.tgt_game then pcall(function() st.tgt_work = best:call("get_LockOnTarget"):call("get_work") end) end
+        if st.tgt_set and not best and not was_game then
+            pcall(lk.call, lk, "clearLockOn")
+            st.tgt_set = false
+        end
+    end
+    return best, bd
+end
+-- is c a character some player plays (the Arisen included)?
+R.tgt_is_played = function(c)
+    if not c then return false end
+    if state.arisen_chara and same_obj(c, state.arisen_chara) then return true end
+    if state.pawn_chara and same_obj(c, state.pawn_chara) then return true end
+    if R.s2 and R.s2.active and R.s2.chara and same_obj(c, R.s2.chara) then return true end
+    for _, sl in pairs(R.np and R.np.slots or {}) do if sl.active and sl.chara and same_obj(c, sl.chara) then return true end end
+    return false
+end
+-- R.tgt_write: every frame, the player's target into his lock-on (his chosen part, if any), or, while a played bow user
+-- aims, nothing (free aim):
+-- dev129 (reported: an Archer holding R1 did not aim with the body but stayed locked on a spawned ogre; on a pig it worked): DPC wrote its target (the ogre) into the lock-on and the character's aim
+-- target every frame, so held aim stayed on it; the pig was the game's pick, which DPC leaves alone. While a played
+-- bow user holds aim, DPC writes nothing and drops what it set: free aim follows his body. Let go: it comes back.
+-- dev130 (same log): as a skill starts from held aim the game's own finder locks the nearest enemy (lock-on and aim
+-- target set with DPC writing nothing). While he aims, a lock that appears is dropped again (R.free_aim_unlock), and
+-- dev132: the game's search on his lock-on is skipped (R.free_aim_mark).
+
+R.tgt_write = function(st, lk, ch, sd, label)
+    local aiming = cfg.coop_free_aim ~= false and R.aim_held_of and R.aim_held_of(ch)
+    R.free_aim_mark(lk, aiming)
+    aiming = aiming and st.tgt_work
+    if aiming then
+        if st.tgt_set then R.ar_lock_drop(lk); st.tgt_set = false end
+        st.free_aim_n = (st.free_aim_n or 0) + 1
+        R.free_aim_unlock(lk, st)
+    end
+    if st.tgt_work and not aiming then
         local ok, err = pcall(function()
-            lk:call(SET_TARGET_SIG, coop.tgt_work, false, false)
+            lk:call(SET_TARGET_SIG, (sd and R.part_of(sd, st.tgt)) or st.tgt_work, false, false) -- dev101: his chosen part
             lk:call("setAimTargetInfoToCharacter")
         end)
         if ok then
-            coop.tgt_set = true
-            coop.tgt_sets = (coop.tgt_sets or 0) + 1
+            st.tgt_set = true
+            st.tgt_sets = (st.tgt_sets or 0) + 1
         else
-            coop.tgt_errs = (coop.tgt_errs or 0) + 1
-            dev_error("co-op target", err)
-            if coop.tgt_errs >= 20 then cfg.coop_auto_target = false; dev_error("co-op target", "20 errors -> off") end
+            st.tgt_errs = (st.tgt_errs or 0) + 1
+            if label then dev_error(label, err) end
+            if st == coop and st.tgt_errs >= 20 then cfg.coop_auto_target = false; dev_error(label or "co-op target", "20 errors -> off") end
         end
     end
+end
+coop_target_tick = function()
+    pcall(R.ta_p1_tick)
+    pcall(R.art_tick)
+    pcall(R.wheel_tick)
+    local pm = R.pawns_mode()
+    -- dev100 (reported, both on pawns after a clean install: no target rings, and the right sticks turned the camera as in the plain game; bridge: pawns mode, two controllers claimed, R.tp_on() false):
+    -- R.tp_on needs coop.active, which is false in pawns mode, so dev93's player 1 input never ran. Player 1's own
+    -- controller is read whenever both controllers are claimed (R.tp_tick runs in pawns mode and fills R.tp.p1v).
+
+    if pm and cfg.coop_aim and (R.tp_on() or (cfg.coop_two_pads and R.tp.p1 and R.tp.p2 and R.tp.p1v)) then
+        pcall(function()
+            local v = R.tp_p1()
+            R.ta_p2_input(v.b or 0, R.pad_values and R.pad_values() or {}, v.rx or 0.0, v.ry or 0.0)
+        end)
+    end
+    if not ((coop.active or pm) and cfg.coop_auto_target and native.lock and state.pawn_chara) then return end
+    if state.pawn_job == 4 and not cfg.coop_target_thief then return end
+    local lk, pw = native.lock, state.pawn_chara
+    -- never the Arisen player's lock-on. dev109 (reported, both on pawns: player 1 had no target ring; bridge: native.lock IS state.arisen_lockon_ctrl there): with both players on pawns nobody plays the Arisen, and
+    -- the game's controller is player 1's pawn's (rebound at possession, run by app.Player), so this guard (a "player 1
+    -- = the Arisen" assumption, rule 6a) left player 1's pawn with no target at all. It applies only in classic co-op.
+
+    if not pm and state.arisen_lockon_ctrl and same_obj(lk, state.arisen_lockon_ctrl) then return end
+    local now = os.clock()
+    local areq = cfg.coop_aim and R.ta.req
+    if areq then R.ta.req = nil; R.ta.req_retry = nil; coop.tgt_next = 0 end
+    if not areq and R.ta.req_retry then -- dev118
+        if now_c() < (R.ta.req_retry_until or 0) then areq = R.ta.req_retry; coop.tgt_next = 0 end
+        R.ta.req_retry = nil
+    end
+    if R.part_freeze(R.part.pw) and coop.tgt and brain_alive(coop.tgt) then areq = nil; coop.tgt_next = now + 0.1 end -- dev96
+    if now >= (coop.tgt_next or 0) then
+        coop.tgt_next = now + 0.1
+        local r = cfg.coop_target_range or 15.0
+        if cfg.coop_target_game_ranges then r = R.lock_range_now() or r end
+        coop.tgt_range = r
+        local best, bd = R.tgt_pick(coop, pw, lk, r, cfg.coop_aim and function(b, d, cands) return R.ta_resolve(areq, b, d, cands) end or nil)
+        if best == false then return end
+        do
+            coop.tgt_name = coop.tgt and tostring(call(coop.tgt, "get_CharaIDString")) or nil
+            coop.tgt_dist = bd
+        end
+        if now >= (coop.tgt_status_t or 0) then coop.tgt_status_t = now + 0.5; coop.tgt_status_due = true end
+    end
+    R.tgt_write(coop, lk, pw, R.part.pw, "co-op target")
 end
 
 -- v0.9.14 quick skills: Numpad 1-6 make the selected pawn (the one F6 would possess) use skill slot 1-6 while
@@ -1192,6 +2327,11 @@ local function party_warp_to_me()
     -- v0.9.40: it is a keyboard command, so "me" is whoever the keyboard drives: the possessed pawn in normal
     -- possession, the Arisen in co-op. v0.9.41: in co-op player 2's pawn comes too (coop_warp_p2, default on).
     local me = (state.active and not coop.active and state.pawn_chara) or quick_arisen()
+    -- 0.9.179-dev6: in co-op "me" is player 1's character,
+    -- whichever arrangement (classic co-op with player 2 on the Arisen made it player 2's)
+    local p1c = R.p1_chara and R.p1_chara()
+    if p1c then me = p1c end
+    local p2_arisen = R.cp and R.cp.on and R.cp.char and R.cp.char[2] == "arisen"
     local xf = me and call(me, "get_Transform")
     local pos = xf and call(xf, "get_Position")
     if not pos then log_msg("Warp: no position for you"); return end
@@ -1200,7 +2340,7 @@ local function party_warp_to_me()
     local pm = sdk.get_managed_singleton("app.PawnManager")
     local i = 0
     for _, e in ipairs(get_party()) do
-        if not (state.active and same_obj(e.chara, state.pawn_chara) and not (coop.active and cfg.coop_warp_p2)) then
+        if not (same_obj(e.chara, me) or (state.active and same_obj(e.chara, state.pawn_chara) and not (coop.active and cfg.coop_warp_p2))) then
             i = i + 1
             local slot = WARP_RING[(i - 1) % #WARP_RING + 1]
             local ok = upos and pm and pcall(pm.call, pm, "safeWarp(app.Character, via.Position)", e.chara, upos)
@@ -1210,7 +2350,7 @@ local function party_warp_to_me()
     end
     -- 0.9.177 the 7 key brings the Arisen too while a pawn is played
     local ar = ""
-    if state.active and not coop.active and cfg.party_warp_arisen ~= false and R.warp_arisen then
+    if state.active and not coop.active and not p2_arisen and cfg.party_warp_arisen ~= false and R.warp_arisen then
         if pcall(R.warp_arisen) then ar = " and the Arisen" end
     end
     log_msg("Warped " .. i .. " pawn" .. (i == 1 and "" or "s") .. ar .. " to you")
@@ -1252,9 +2392,12 @@ local function install_native_hook()
                 if native.io_ran == R.io_frame then return end -- dev24: already run before the pawn's Human.update
                 coop_target_tick()
                 R.dash_keep(state.pawn_input)
+                if R.p1_main_clamp then pcall(R.p1_main_clamp) end -- 0.9.179-dev6
                 local ok, err = pcall(pip.call, pip, "update")
                 native.frames = native.frames + 1
+                if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
                 if R.aim_point then R.aim_point() end
+                if R.spell_turn then pcall(R.spell_turn) end -- dev36
                 if not ok then
                     native.errors = native.errors + 1
                     if native.errors >= 5 then native.failed = true end

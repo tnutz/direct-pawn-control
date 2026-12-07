@@ -2,6 +2,11 @@
 
 One line per change, newest first.
 
+- 0.2.1-dev5 (2026-12-02): the Arisen played by player 2+: his chant effect faces that player's view
+- 0.2.1-dev4 (2026-12-01): the Arisen played by player 2+ aims his chant along that player's view
+- 0.2.1-dev3 (2026-12-01): players 2+'s lock-on and spell aim use their own view
+- 0.2.1-dev2 (2026-12-01): every character's input works in its own player's view
+- 0.2.1-dev1 (2026-11-30): player 2's view keeps the main view's look after talks and cutscenes
 - 0.2.0 (2026-11-26): early release inside Direct Pawn Control 0.9.177, off by default
 - 0.2.0-dev24 (2026-11-26): off by default for the 0.9.177 release
 - 0.2.0-dev23 (2026-11-26): crash in photo mode while split

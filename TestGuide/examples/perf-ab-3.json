@@ -1,0 +1,46 @@
+{
+ "id": "perf-ab-3",
+ "title": "Frame time A/B, part 3 of 3: Mod Doctor monitor in detailed (profile) mode",
+ "intro": "Same spot. 'md' should read '0.3.0 profile'.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev2",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 1,
+  "out": "test_guide/result_perf-ab-3.json",
+  "show": [
+   "perf",
+   "md",
+   "cn",
+   "bench"
+  ],
+  "probes": {
+   "perf": "local P=PERF; if not P or P.n==0 then return '-' end; local m=P.sum/P.n; return string.format('%s n=%d mean=%.3f ms (%.1f fps) sd=%.3f >12ms=%d >20ms=%d max=%.1f', P.tag, P.n, m, 1000/m, math.sqrt(math.max(0,P.sq/P.n-m*m)), P.s12, P.s20, P.max)",
+   "md": "local M=_G.MOD_DOCTOR; return M and (M.version..' '..tostring(M.state.mode)) or 'monitor off'",
+   "cn": "local D=_G.DPC_dbg; return D and tostring(D.cfg.crash_notes) or '-'",
+   "bench": "return BENCH or '-'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "SET UP: play the Arisen (no pawn taken, no co-op), stand somewhere the frame rate is BELOW 120 (a town street is good) and leave the camera still. Same spot for all three parts. End to start; then don't touch anything until the last step."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= false then D.cfg.crash_notes = false end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"3 profile\" then PERF={tag=\"3 profile\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "1/2 monitor in detailed mode: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= false then D.cfg.crash_notes = false end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"3 profile b\" then PERF={tag=\"3 profile b\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "2/2 monitor in detailed mode again: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not MDC_OFF then MDC_OFF = true; pcall(json.dump_file, \"ModDoctor_config.json\", { profile = false, write_every = 10, trail = true, trail_actions = true, mark_key = 122, mark_ctrl = true }) end",
+   "text": "All done. The monitor goes back to light mode at the next start. Tell Claude 'part 3 done'. End."
+  }
+ ]
+}

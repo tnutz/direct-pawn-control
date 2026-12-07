@@ -1,0 +1,52 @@
+{
+ "id": "split-resync-1",
+ "title": "Split Screen 0.2.1-dev1: player 2's view keeps its look after talks and cutscenes",
+ "intro": "About 6 min. SET UP FIRST: two controllers; in the open world in daylight with shadows on the ground, next to an NPC you can talk to. The plan turns split screen on (and back to how you had it at the end). Shift+End aborts.",
+ "requires": {
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 2,
+  "out": "test_guide/result_split-resync-1.json",
+  "show": [
+   "split_ver",
+   "split",
+   "coop",
+   "look2"
+  ],
+  "probes": {
+   "split_ver": "local S=_G.DPC_SplitScreen; return S and S.version or 'not loaded'",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return S.active and ('split '..tostring(S.kind)) or ('one view'..(S.st.suspended_by and (' (paused: '..S.st.suspended_by..')') or ''))",
+   "look2": "local S=_G.DPC_SplitScreen; local d=S and S.pfx_diag and S.pfx_diag[2]; if not d then return 'not read again yet' end; return string.format('read again %d times (after %s): %d effects, %d settings, %d held, %d before', d.resyncs, tostring(d.why), d.comps, d.props, d.held, d.before)",
+   "coop": "local A=_G.DPC_API; local s=A and A.state(); if not (s and s.coop.active) then return 'off' end; local n=0; for _ in pairs(s.coop.players) do n=n+1 end; return n..' players'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if SPLIT_WAS == nil then local S=_G.DPC_SplitScreen; if S then SPLIT_WAS = S.cfg.enabled; S.cfg.enabled = true end end",
+   "text": "1/6 Top line should read 0.2.1-dev1. Start co-op with player 2's controller (L3+R3) so the screen splits. Look at both views: shadows, lighting and textures about the same quality in each? End."
+  },
+  {
+   "wait": true,
+   "text": "2/6 BEFORE: swing player 1's camera all the way round slowly while watching player 2's view. Does player 2's view change quality (shadows / textures)? Note what you see. End."
+  },
+  {
+   "wait": true,
+   "text": "3/6 TALK: talk to the NPC (the screen goes to one view), finish the talk. When the split comes back: does player 2's view look like it did in step 1, or lower quality? The 'look2' line should now say 'read again 1 times'. End."
+  },
+  {
+   "wait": true,
+   "text": "4/6 Do another talk or a short scene if you can (resting at a campsite or an inn also plays one). Back in split: still the same quality? End (or End to skip)."
+  },
+  {
+   "wait": true,
+   "text": "5/6 Swing player 1's camera round again, watching player 2's view: any better or worse than step 2? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not SPLIT_DONE then SPLIT_DONE = true; local S=_G.DPC_SplitScreen; if S and SPLIT_WAS ~= nil then S.cfg.enabled = SPLIT_WAS; S.save() end end",
+   "text": "6/6 Done; split screen is back to how you had it. End co-op whenever you like. Tell Claude what you saw in steps 1-5. End."
+  }
+ ]
+}

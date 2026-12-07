@@ -259,6 +259,169 @@ R.aim_ray = function(p, z)
     end
     return d
 end
+-- 0.9.179-dev36 a possessed caster turns with the camera while his spell's flame runs (reported, no co-op). app.Player.update re-aims the Arisen along the
+-- camera every frame while his EachTempStatus has bit 36 (0x4b0fd6f); pawns have no app.Player. Measured live
+-- (cast_turn_live.lua, Firestorm, after the release): the Arisen followed a 16 degree camera turn exactly with bit 36
+-- on; the possessed Mage stayed put through 35 degrees, bit 36 never set. During the chant (bit 37) his processor
+-- already turns him. So: a played Mage / Sorcerer in a skill and not chanting faces his player's camera.
+-- dev37: every player's played pawn, each
+-- along his own view: player 1 the main camera; players 2+ their DPC Split Screen view (main angle + that player's
+-- turn, as Split Screen gives it to their processors). Without split screen the camera is player 1's, so players 2+'s
+-- pawns are left alone. No cap on the number of players. The Arisen is the game's (and Split Screen's aim fix's).
+-- Switch: pawn_spell_turn. Once a frame (frame guard): a few field reads per played character.
+
+
+local ST = { frame = -1, jobs = {}, job_t = {} }
+R.spell_turn_frame = 0
+re.on_pre_application_entry("UpdateBehavior", function() R.spell_turn_frame = R.spell_turn_frame + 1 end)
+local function addr_of_ch(ch) local ok, a = pcall(ch.get_address, ch); return ok and a or 0 end
+local function st_job(ch, a)
+    if state.pawn_chara and a == addr_of_ch(state.pawn_chara) and state.pawn_job then return state.pawn_job end
+    local now = os.clock()
+    if not ST.jobs[a] or now - (ST.job_t[a] or 0) > 1.0 then
+        local j = nil
+        pcall(function() j = ch:call("get_Human"):call("get_JobContext"):call("get_Job") end)
+        ST.jobs[a], ST.job_t[a] = j, now
+    end
+    return ST.jobs[a]
+end
+local function st_angle(p, ch)
+    if p == 1 then
+        if not S.get_cam_angle_rad_method then return nil end
+        local okr, rad = pcall(S.get_cam_angle_rad_method.call, S.get_cam_angle_rad_method, nil)
+        return okr and type(rad) == "number" and rad or nil
+    end
+    local SS = rawget(_G, "DPC_SplitScreen")
+    if not (SS and SS.active and SS.main_angle and SS.fn and SS.fn.turn_for) then return nil end
+    local okt, t = pcall(SS.fn.turn_for, ch)
+    if not (okt and type(t) == "number") then return nil end
+    return SS.main_angle + t
+end
+R.chant_strafe = function(ch, want_deg)
+    local fsm = ch:call("get_ActionManager"):get_field("Fsm")
+    local n0 = fsm and fsm:call("getCurrentNodeName", 0)
+    if type(n0) ~= "string" or not n0:find("PrepareMagicTurn", 1, true) then return end
+    local z = ch:call("get_Transform"):call("get_AxisZ")
+    local face = math.deg(math.atan(z.x, z.z))
+    local d = (face - want_deg + 180.0) % 360.0 - 180.0
+    if math.abs(d) > 15.0 then return end
+    local sel = ch:call("get_Human"):call("get_HumanActionSelector")
+    if sel and S.safe_request_locomotion(sel, 0, true) then R.chant_strafes = (R.chant_strafes or 0) + 1 end
+end
+-- dev133 (reported, shared screen: raising the bow snapped him to the camera; live log: TargetFrontAngleDeg jumps to the
+-- camera's yaw the frame StartAim begins, and follows the camera while he aims). On one shared screen the camera is
+-- nobody's aim: a played Archer / Magick Archer who aims keeps the facing he had before he raised the bow, through the
+-- shot and the skill he fires from it (R.aim_held_of). Called right after his input processor runs (it sets the angle),
+-- before his Human.update uses it. Split screen (his own view) and solo play are left to the game.
+R.free_face_st = {}
+-- the input a played character's processor reads: the main played pawn's, player 2's pawn's, players 3+
+R.free_face_input = function(ch)
+    local a = ch:get_address()
+    if state.pawn_chara and state.pawn_chara:get_address() == a then return state.pawn_input end
+    if R.s2 and R.s2.active and R.s2.chara and R.s2.chara:get_address() == a then return R.s2.input end
+    for _, sl in pairs(R.np and R.np.slots or {}) do
+        if sl.active and sl.chara and sl.chara:get_address() == a then return sl.input end
+    end
+    return nil
+end
+R.free_face = function(ch)
+    if not ch or cfg.coop_free_aim == false or not (R.shared_coop and R.shared_coop()) or not R.aim_held_of then return end
+    local a = ch:get_address()
+    local job = st_job(ch, a)
+    if job ~= 2 and job ~= 8 then return end
+    if R.aim_held_of(ch) then
+        local f = R.free_face_st[a]
+        -- dev134 (reported: the left stick did not turn him while aiming): his left stick, pushed
+        -- past 0.3, turns his aim toward where it points on the shared screen (camera-relative, as he walks); let go,
+        -- he keeps that facing. Read from his own input (the stick DPC gave his processor this frame).
+        -- dev136 (bow_aim_lab): his input's stick angle is not camera-relative for a played pawn (right and left both
+        -- turned him ~180 degrees); the processor's own move direction for this frame (TargetMoveAngleDeg, world) is
+        -- where the stick points on screen, so that is used.
+        local inp = R.free_face_input and R.free_face_input(ch)
+        local umag = inp and call(inp, "get_AxisMagnitudeL")
+        if type(umag) == "number" and umag > 0.3 then
+            local mv = call(ch, "get_TargetMoveAngleDeg")
+            if type(mv) == "number" then
+                f = mv
+                R.free_face_st[a] = f
+                R.free_face_turns = (R.free_face_turns or 0) + 1
+            end
+        end
+        if f then
+            call(ch, "set_TargetFrontAngleDeg(System.Single)", f + 0.0)
+            R.free_face_n = (R.free_face_n or 0) + 1
+        end
+    else
+        -- dev136 (bow_aim_lab: R1 hold / release turned him 40 degrees, onto the target): the facing kept is where his
+        -- body points, not TargetFrontAngleDeg, which already pointed at his target while he stood (the body had not
+        -- turned yet)
+        local okf, f = pcall(function()
+            local z = ch:call("get_Transform"):call("get_AxisZ")
+            return math.deg(math.atan(z.x, z.z))
+        end)
+        if okf and type(f) == "number" then R.free_face_st[a] = f end
+    end
+end
+R.spell_turn = function()
+    if cfg.pawn_spell_turn == false or not state.active then return end
+    if ST.frame == R.spell_turn_frame then return end
+    ST.frame = R.spell_turn_frame
+    local okp, pl = pcall(R.players)
+    if not (okp and type(pl) == "table") then return end
+    local ar = state.arisen_chara and addr_of_ch(state.arisen_chara) or 0
+    for p, ch in pairs(pl) do
+        local a = ch and addr_of_ch(ch) or 0
+        if a ~= 0 and a ~= ar then
+            local job = st_job(ch, a)
+            if job == 3 or job == 6 then
+                local hu = call(ch, "get_Human")
+                -- [rule 23] before his Human.update this frame's value may still be 0: last frame's counts too
+                local sk = hu and call(hu, "get_CustomSkillState")
+                if (type(sk) ~= "number" or sk == 0) and hu then sk = call(hu, "get_PrevCustomSkillState") end
+                -- dev38 [rule 23]: early in the frame this frame's chant bit may not be set yet (live dev37: the
+                -- turn ran on every chant frame; harmless, the chant faces the same view, but not what was meant).
+                -- Last frame's (PrevData) counts too.
+                local ts = field(ch, "<EachTempStatus>k__BackingField")
+                local d = ts and field(ts, "Data") or 0
+                local pd = ts and field(ts, "PrevData") or 0
+                local chanting = (type(d) == "number" and ((d >> 37) & 1) == 1) or (type(pd) == "number" and ((pd >> 37) & 1) == 1)
+                -- dev39/40 (reported: on the Arisen the camera aims him as soon as the chant starts; on a pawn it takes a moment). Measured
+                -- (cast_start_live.lua): the pawn's own processor sets his chant facing only ~1.1 s after the press (the
+                -- Arisen's at 0.07 s); with DPC setting it from the press the mean gap to the camera over 0.2-1.5 s went
+                -- from 120 to 13 degrees. pawn_chant_turn (on): through the chant too. Still open: his body cannot turn
+                -- for the first ~1 s of the chant even with the target set (the Arisen's turns from 0.34 s).
+
+                local in_spell = (type(sk) == "number" and sk ~= 0) or chanting
+                if in_spell then
+                    if not chanting or cfg.pawn_chant_turn ~= false then -- chanting: his processor turns him
+                        local rad = st_angle(p, ch)
+                        -- 0.9.179-dev82 (reported with screenshots, shared-screen co-op: spells did not aim right, the fire
+                        -- went beside or behind the caster, the target dots on an enemy elsewhere). On one shared screen
+                        -- the camera frames everyone, so it is nobody's aim: a caster with a target faces the target.
+                        if R.shared_coop and R.shared_coop() then
+                            local tr = R.target_rad and R.target_rad(ch, p)
+                            if tr then rad = tr elseif p ~= 1 then rad = nil end
+                        end
+                        if rad then
+                            call(ch, "set_TargetFrontAngleDeg(System.Single)", math.deg(rad) + 0.0)
+                            R.spell_turns = (R.spell_turns or 0) + 1
+                            -- dev41/42 (switch pawn_chant_cut, on). The chant starts with JobMagicUserPrepareMagicTurn
+                            -- (~1.05 s), a turn animation that takes its angle once, at its start, and holds the body until
+                            -- it ends; the Arisen with his weapon out strafes instead and follows the camera from ~0.25 s.
+                            -- Once that turn has brought him within 15 degrees of the target, ask for idle strafe locomotion
+                            -- to end it early. Live (cast_start_live.lua, from 150 degrees away): one request at 0.56 s,
+                            -- he followed the camera from 0.58 s (dev40: 1.41 s; the Arisen 0.64 s) and the spell still
+                            -- went Ready -> Cast.
+                            if chanting and cfg.pawn_chant_cut ~= false then pcall(R.chant_strafe, ch, math.deg(rad)) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+-- the other players' processors run elsewhere (second pawn, players 3+): once a frame before LateUpdate as well
+re.on_pre_application_entry("LateUpdateBehavior", function() if R.spell_turn then pcall(R.spell_turn) end end)
 R.aim_point = function()
     if not (R.aim_hold and state.pawn_chara) then return end
     -- v0.9.36: face the camera again AFTER his processor ran. With a move input the processor turned him to the
@@ -372,7 +535,9 @@ R.aim_tick = function()
     end
     local now = os.clock()
     local want = false
-    if state.active and not coop.active and state.pawn_chara and state.pawn_job == 2 and native.pip and not native.failed then
+    -- dev101 (rule 6a): "not in co-op" meant coop.active, which is false with both players on pawns, so a played
+    -- Archer's aim camera would take the shared camera there. Off in every co-op arrangement (as classic always was).
+    if state.active and not coop.active and not (R.cp and R.cp.on) and state.pawn_chara and state.pawn_job == 2 and native.pip and not native.failed then
         local _, up = node_names(state.pawn_chara)
         if up:find("Job02_StartAim", 1, true)
             or (R.aim_hold and up:find("Job02", 1, true) and not up:find("AimCancel", 1, true) and not up:find("WithoutAim", 1, true)) then
@@ -539,6 +704,7 @@ R.kbind_read = function()
         local tbl = kb and kb:call("getCurrentKeyBindSettingTable")
         if not tbl then return end
         local t, sig, n = {}, "", 0
+        local shift = {} -- 0.9.179-dev43: actions bound with the skill shift (KeyBindSettingItem._WithCustomShift)
         local en = tbl:call("GetEnumerator")
         while en:call("MoveNext") and n < 400 do
             n = n + 1
@@ -552,6 +718,7 @@ R.kbind_read = function()
                         if type(k) == "number" and k > 0 and k < 256 then ks[#ks + 1] = k end
                     end
                     if #ks > 0 then t[a] = ks; sig = sig .. a .. ":" .. table.concat(ks, ",") .. " " end
+                    if v:get_field("_WithCustomShift") == true then shift[a] = true end
                 end
             end
         end
@@ -562,7 +729,7 @@ R.kbind_read = function()
                 log_msg(string.format("Keyboard layout (from the game, key codes): forward %s, back %s, left %s, right %s, skill modifier %s, dash %s, jump %s",
                     k(44), k(45), k(46), k(47), k(14), k(4), k(3)))
             end
-            R.kbind, R.kbind_sig = t, sig
+            R.kbind, R.kbind_sig, R.kbind_shift = t, sig, shift
         end
     end)
     if not ok then R.kbind_err = tostring(err) end
@@ -572,7 +739,11 @@ R.key_held = function(action, fallback_vk)
     local a = S.ACTION_ENUM and S.ACTION_ENUM[action]
     local ks = a and R.kbind and R.kbind[a]
     if not ks then return fallback_vk ~= nil and S.is_key_down_safe(fallback_vk) end
-    for _, k in ipairs(ks) do if S.is_key_down_safe(k) then return true end end
+    for _, k in ipairs(ks) do
+        if S.is_key_down_safe(k) then return true end
+        -- 0.9.179-dev75: the key check sees only the generic Shift / Ctrl / Alt (0x10-0x12), not left / right (0xA0-0xA5)
+        if k >= 0xA0 and k <= 0xA5 and S.is_key_down_safe(0x10 + ((k - 0xA0) // 2)) then return true end
+    end
     return false
 end
 -- the mod's own keys that the game also uses for something (shown in the settings window, logged once)
@@ -703,3 +874,203 @@ end
 S.compute_camera_move_angle_deg = compute_camera_move_angle_deg
 S.update_pawn_lockon_target, S.pawn_do_draw = update_pawn_lockon_target, pawn_do_draw
 S.pawn_do_sheathe, S.node_names = pawn_do_sheathe, node_names
+
+-- 0.9.179-dev3 (Nexus request: no lock-on marker on the target while a played Sorcerer or Mage pawn casts). The rune rings are the game's lock-on marker GUI, app.ui020804. It draws markers for the
+-- player's lock-on controller (while a pawn is played that controller already works for the pawn), but it decides
+-- when to show them from its own PlChara / PlHuman (the Arisen's: his action, his casting). While a Mage or Sorcerer
+-- pawn is played they point at the pawn; the Arisen's go back on release. Written from the possession tick
+-- (UpdateBehavior), never from a GUI callback. R.sr counts writes and how often the game put the Arisen back.
+
+R.sr = { gui = nil, find_t = -10, set = false, writes = 0, back = 0, err = 0 }
+local SR_JOBS = { [3] = true, [6] = true, [8] = true } -- Mage, Sorcerer; Magick Archer (only with a mod that lets pawns take Arisen-only vocations; the bow aim paths already treat job 8 like the Archer)
+local function sr_gui()
+    local sr = R.sr
+    if sr.gui and sdk.is_managed_object(sr.gui) then return sr.gui end
+    local now = os.clock()
+    if now - sr.find_t < 2.0 then return nil end
+    sr.find_t, sr.gui = now, nil
+    pcall(function()
+        local sm = sdk.get_native_singleton("via.SceneManager")
+        local scene = sm and sdk.call_native_func(sm, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+        local arr = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui020804"))
+        if not arr then return end
+        local okn, n = pcall(arr.call, arr, "get_Count")
+        if not okn or not n then okn, n = pcall(arr.call, arr, "get_Length") end
+        if (n or 0) > 0 and arr[0] then sr.gui = arr[0]:add_ref() end
+    end)
+    sr.found = sr.gui ~= nil
+    return sr.gui
+end
+-- 0.9.179-dev8 (spell-rings-1 live, 2026-11-30: no rings; the GUI's PlChara / PlHuman were already the played pawn,
+-- but its PL (app.Player) was nil and its DrawSelf off, LockOnNum 0 through 40 s of casting). Experiment, switched by
+-- the test plan (cfg.pawn_spell_rings_pl, not saved): give the GUI the Arisen's app.Player and keep it drawn.
+R.sr_player = function()
+    local sr = R.sr
+    if sr.pl and sdk.is_managed_object(sr.pl) then return sr.pl end
+    sr.pl = nil
+    pcall(function()
+        local go = state.arisen_chara and state.arisen_chara:call("get_GameObject")
+        local pl = go and go:call("getComponent(System.Type)", sdk.typeof("app.Player"))
+        if pl then sr.pl = pl:add_ref() end
+    end)
+    return sr.pl
+end
+R.spell_rings_off = function(why)
+    local sr = R.sr
+    if sr.pl_set then
+        sr.pl_set = false
+        pcall(function() if sr.gui and sdk.is_managed_object(sr.gui) then sr.gui:set_field("PL", nil) end end)
+    end
+    if not sr.set then return end
+    sr.set = false
+    pcall(function()
+        local g = sr.gui
+        if not (g and sdk.is_managed_object(g)) then return end
+        if sr.orig_chara then g:set_field("PlChara", sr.orig_chara) end
+        if sr.orig_human then g:set_field("PlHuman", sr.orig_human) end
+    end)
+    sr.orig_chara, sr.orig_human = nil, nil
+    sr.off_why = why
+end
+-- 0.9.179-dev9, read from the game (dd2-modkit index + disasm, 4.1.0.0): the Sorcerer / Mage spell rings are
+-- app.ui020802 (GuiManager +0x560, "MagicTarget"), not ui020804 (the Magick Archer's). The only code that feeds it is
+-- app.Player.drawLockOnPoint (from app.Player.update, the Arisen's): it gathers the Player's LockOnCtrl.Targets (the
+-- one lock-on controller in the game; a played pawn's processor already uses it) and calls ui020802.addTargetList
+-- only when Player.Chara's EachTempStatus has ShowSpellLockOnUI (app.Human.TempStatus bit 39, set by the spell
+-- actions). Player.Chara is the Arisen, who is not casting, so the rings never came. While a Mage / Sorcerer /
+-- Magick Archer pawn is played, Player.Chara is the pawn for that one call (pre-hook), and put back after.
+R.sr_ar_split = function()
+    if cfg.coop_spell_rings == false or not (R.cp and R.cp.on) then return false end
+    if not (R.views_on and R.views_on()) then
+        return R.art_target ~= nil and R.art_target() ~= nil -- dev86: shared screen, DPC's ring on his own target instead
+    end
+    return R.arisen_played_by_p2 ~= nil and R.arisen_played_by_p2() == true
+end
+R.sr_hook = function()
+    if R.sr_hooked then return end
+    R.sr_hooked = true
+    local td = sdk.find_type_definition("app.Player")
+    local m = td and td:get_method("drawLockOnPoint")
+    if not m then R.sr.hook_err = "no app.Player.drawLockOnPoint"; return end
+    sdk.hook(m, function(args)
+        local hs = thread.get_hook_storage()
+        hs.sr_pl, hs.sr_prev = nil, nil
+        -- dev79: split screen with the Arisen played by player 2+: the game's rings (whole screen, player 1's camera)
+        -- are held back; DPC draws his ring in his own view (R.cs_targets)
+        if R.sr_ar_split and R.sr_ar_split() then R.sr.ar_hidden = (R.sr.ar_hidden or 0) + 1; return sdk.PreHookResult.SKIP_ORIGINAL end
+        -- dev12 (reported: the Arisen's ring showed up at times while nobody controlled him): with any
+        -- pawn played (not co-op, where the Arisen is player 1), the rings follow the played pawn, so the Arisen's own
+        -- chants (his brain) no longer draw them. A pawn that is not a caster never has the flag: no rings.
+        if not (state.active and state.pawn_chara and not coop.active and cfg.pawn_spell_rings_draw ~= false
+            and (R.spell_rings_want() or cfg.hide_arisen_ring ~= false)) then return end
+        local ok, err = pcall(function()
+            local pl = sdk.to_managed_object(args[2])
+            if not pl then return end
+            local prev = pl:get_field("Chara")
+            if prev and prev:get_address() == state.pawn_chara:get_address() then return end
+            -- dev20 (read live, split screen, player 2 on the Arisen: the swap ran through his chants too, so his
+            -- rings followed player 1's pawn): with player 2 on the Arisen, his own chant keeps the rings while the
+            -- played pawn is not chanting (one ring set on screen: player 1's pawn wins when both chant).
+            if R.cp and R.cp.on and R.cp.ar2 and prev then
+                local function prep(ch)
+                    local t = ch:get_field("<EachTempStatus>k__BackingField")
+                    return t and (((t:get_field("PrevData") or 0) >> 37) & 1) == 1
+                end
+                if prep(prev) and not prep(state.pawn_chara) then R.sr.ar2_keep = (R.sr.ar2_keep or 0) + 1; return end
+            end
+            pl:set_field("Chara", state.pawn_chara)
+            hs.sr_pl, hs.sr_prev = pl, prev
+            if R.spell_rings_want() then
+                -- dev15 (spell-rings-6: PrepareSpell seen in Data, 0 adds): this pre-hook runs before the characters'
+                -- actions fill this frame's Data, so Data is still empty here. drawLockOnPoint reads PrevData (the
+                -- TempStatusFlag word at +0x18: last frame's full set), so the check and the add go on PrevData too.
+                local ts = state.pawn_chara:get_field("<EachTempStatus>k__BackingField")
+                local d = ts and ts:get_field("PrevData") or 0
+                if ((d >> 37) & 1) == 1 and ((d >> 39) & 1) == 0 then
+                    ts:call("addPrev(System.UInt64)", 1 << 39)
+                    R.sr.flag_adds = (R.sr.flag_adds or 0) + 1
+                end
+            end
+            R.sr.swaps = (R.sr.swaps or 0) + 1
+        end)
+        if not ok then R.sr.hook_err = tostring(err); cfg.pawn_spell_rings_draw = false end -- this session only
+    end, function(retval)
+        local hs = thread.get_hook_storage()
+        local pl, prev = hs.sr_pl, hs.sr_prev
+        if pl then
+            hs.sr_pl, hs.sr_prev = nil, nil
+            pcall(pl.set_field, pl, "Chara", prev)
+        end
+        return retval
+    end)
+end
+-- dev10/11 hooked HumanPrepareSpell / HumanReadySpell.updateStatusForPlayer (R.sr_flag_hook) to set the ring flag;
+-- those are behaviour-tree action updates on worker threads, a Lua hook there crashed the game (dev14). Removed in
+-- 0.9.179-dev29 (it was no longer installed): the flag is added on the main thread in R.sr_hook.
+-- 0.9.179-dev12 (the tester: the Arisen moves the spell ring while chanting, a played caster can't). spell-retarget-1 with a
+-- Sorcerer on both sides: while the Arisen chants, LockOnController.findAndSetTarget (the search that moves the
+-- lock) runs nearly every frame from Job06InputProcessor.requestLocomotion -> PlayerInputProcessorDetail.
+-- requestLocomotion -> LockOnController.updateLockOn(option); while the played Sorcerer chants the same calls run
+-- but findAndSetTarget almost never. updateLockOn (disasm) only searches when option.UpdateType2 is an update type
+-- (0 Update / 2 LeverUpdate; 6 Keep keeps the lock, 1 UpdateEnableOld ...). The option is built inline in the
+-- processor's update, so R.sr_rt records which UpdateType2 reaches requestLocomotion for the Arisen and for the played
+-- caster while they chant, and, with cfg.pawn_spell_retarget (set by the test plan), turns a played caster's Keep
+-- into Update while she chants.
+R.sr_rt = { seen = {}, forced = 0 }
+R.sr_rt_hook = function()
+    if R.sr_rt_hooked then return end
+    R.sr_rt_hooked = true
+    for _, tn in ipairs({ "app.Job03InputProcessor", "app.Job06InputProcessor" }) do
+        local td = sdk.find_type_definition(tn)
+        local m = td and td:get_method("requestLocomotion")
+        if m then
+            sdk.hook(m, function(args)
+                R.sr_rt.calls = (R.sr_rt.calls or 0) + 1
+                local okh, errh = pcall(function()
+                    local det = sdk.to_managed_object(args[2])
+                    local opt = sdk.to_managed_object(args[4])
+                    if not (det and opt) then return end
+                    local ch = det:get_field("Param"):get_field("Chara")
+                    if not ch then return end
+                    -- dev16: last frame's word (spell-retarget-2 read this frame's Data, still empty here: 0 samples)
+                    local d = ch:get_field("<EachTempStatus>k__BackingField"):get_field("PrevData")
+                    if ((d >> 37) & 1) == 0 then return end -- PrepareSpell
+                    local who = (state.active and state.pawn_chara and ch:get_address() == state.pawn_chara:get_address()) and "pawn" or "arisen"
+                    local ut = opt:get_field("UpdateType2")
+                    local k = who .. " " .. tostring(ut)
+                    R.sr_rt.seen[k] = (R.sr_rt.seen[k] or 0) + 1
+                    -- dev17, measured (the tester's griffin fight, dev16 recorder): while chanting the Arisen's option came in as
+                    -- 1 UpdateEnableOld 360 times and 6 Keep 71 times; the played Sorcerer's was 6 Keep all 1135 times.
+                    -- The switch gives the played caster the Arisen's usual type, 1.
+                    if who == "pawn" and cfg.pawn_spell_retarget ~= false and ut == 6 then
+                        opt:set_field("UpdateType2", 1)
+                        R.sr_rt.forced = R.sr_rt.forced + 1
+                    end
+                end)
+                if not okh then R.sr_rt.err = tostring(errh); R.sr_rt.errs = (R.sr_rt.errs or 0) + 1 end
+            end, function(r) return r end)
+        end
+    end
+end
+-- dev14 (crash 2026-12-01, c0000005 on a worker thread, entered through REFramework's hook code, one second
+-- after the ring fix was switched back on): app.HumanPrepareSpell / HumanReadySpell.updateStatusForPlayer are
+-- behaviour-tree action updates, which the game runs on worker threads; R.sr_flag_hook ran Lua there and swapped
+-- CharacterManager.ManualPlayer, a global every thread reads. Not installed any more (kept for reference). Instead the
+-- flag is added from app.Player.drawLockOnPoint's pre-hook (main thread, just before the rings read it): while the
+-- played caster has PrepareSpell (bit 37, set by the game for her chant and while the spell is held ready, as seen for
+-- the Arisen), ShowSpellLockOnUI (bit 39) is added through TempStatusFlag.add (the game's own atomic add).
+pcall(R.sr_hook)
+-- dev16: the requestLocomotion recorder / switch is back. Its thread: the job processors' requestLocomotion runs inside
+-- app.PlayerInputProcessor.update (the Arisen's, already hooked by DPC since v0.9 for coop.filter) and inside the played
+-- pawn's processor update, which DPC itself calls from the pawn's Human.update pre-hook; spell-retarget-1 hooked the
+-- same methods (call counters) through two runs without trouble. Not behaviour-tree action code.
+pcall(R.sr_rt_hook)
+R.spell_rings_want = function()
+    return (cfg.pawn_spell_rings and state.active and state.pawn_human and state.pawn_chara and SR_JOBS[state.pawn_job or 0]) and true or false
+end
+-- dev13: the dev3 write into app.ui020804 (the Magick Archer's lock-on GUI, not the spell rings) is gone. It also failed
+-- after the tester swapped vocations ("is not a managed object": a stale pawn Human), and its 3-error switch turned
+-- pawn_spell_rings off for the session, which took the real fix (R.sr_hook / R.sr_flag_hook) down with it.
+R.spell_rings_tick = function()
+    if R.sr.set then R.spell_rings_off("dev13: ui020804 no longer used") end
+end

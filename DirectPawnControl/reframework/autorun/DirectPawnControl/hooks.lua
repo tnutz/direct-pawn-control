@@ -17,6 +17,7 @@ local hook_last_slot = nil
 
 local function install_hooks()
     if hooks_installed then return end
+    pcall(R.ui_update_hook) -- 0.9.179-dev29 (brain.lua)
 
     -- 1a. Block Arisen PlayerInputProcessor:update
     local pip_td = sdk.find_type_definition("app.PlayerInputProcessor")
@@ -33,6 +34,9 @@ local function install_hooks()
                             local okf, ferr = pcall(coop.filter)
                             if not okf then dev_error("coop.filter", ferr) end
                         end
+                        -- (dev79's Aim-button strip had no effect and is gone in dev81: see R.spell_cam_hook, coop.lua)
+                        -- dev98: the R3 camera block is in coop.filter now (one rule for every camera branch); the zero
+                        -- that was here (dev88) also stopped the other player's stick
                         return
                     end
                     -- v0.8: the Arisen combat brain lets his processor run on synthetic input instead
@@ -99,6 +103,22 @@ local function install_hooks()
                 end
             end, function(retval) return retval end)
         end
+        -- 1a-kbm (0.9.179-dev34, coop.lua R.kbp1): keyboard and mouse buttons are player 1's while player 2 plays the
+        -- Arisen. app.UserInput.processKeyboardMouse(action, keys, out on, out trigger, out release) clears its outs
+        -- and returns at once for an action index above 63, so raising args[3] keeps every key off the Arisen's input.
+        -- Runs once per action per input every frame: two table reads when off, one address compare when on.
+        local pkm = ui_td and ui_td:get_method("processKeyboardMouse")
+        if pkm then
+            R.kbp1 = R.kbp1 or { on = false, addr = 0, cut = 0, n = 0 }
+            local K = R.kbp1
+            sdk.hook(pkm, function(args)
+                if not K.on then return end
+                if arg_addr(args[2]) ~= K.addr then return end
+                args[3] = sdk.to_ptr(64)
+                K.cut = K.cut + 1
+            end, function(retval) return retval end)
+            R.kbp1_hooked = true
+        end
     end
 
     -- 1a2. Pawns get periodic idle "LivSitOnTheGround" requests (~every 3 s while standing) that the Arisen
@@ -143,6 +163,27 @@ local function install_hooks()
         end
     end
 
+    -- 0.9.179-dev33 (reported, split screen with player 2 on the Arisen: the palette's square slot flickered between two skills while L1 was held): the v0.7 HUD redirect (2a-2d) puts
+    -- the possessed pawn's skills, vocation and weapon on the Arisen's HUD queries. That is right while player 1 plays
+    -- a pawn alone, but with the Arisen played by player 2 (classic co-op with the Arisen on player 2's side, or the
+    -- ar2 brain path) the HUD and his own processor ask about HIS skills. Skipped then (no allocation: table reads).
+
+    local function arisen_played_by_p2()
+        local cp = R.cp
+        return cp ~= nil and cp.on == true and ((coop.active and cp.arisen_side == 2) or cp.ar2 == true)
+    end
+    R.arisen_played_by_p2 = arisen_played_by_p2
+    -- 0.9.179-dev35 (reported, split screen, player 2 on the Arisen: player 2's controller lit up player 1's palette). Measured live (hud_palette_live.lua): the palette (app.ui010201) stayed on the
+    -- Arisen in that arrangement before and after dev33, because co-op turns native_hud_skill_hook off (from when
+    -- player 1 always played the Arisen). The palette is drawn in player 1's view, so it is pointed at player 1's pawn:
+    -- its own character, skill context and input (his skills, lit by his own presses). The Arisen's contexts are not
+    -- redirected (2a-2c stay off): his processor keeps his own skills. Switch: coop_palette_p1.
+
+    local function palette_to_p1()
+        return cfg.coop_palette_p1 ~= false and state.active and state.pawn_chara ~= nil and state.pawn_human ~= nil
+            and arisen_played_by_p2()
+    end
+    R.palette_to_p1 = palette_to_p1
     -- 2a. Hook app.HumanSkillContext:getSkillID(job, slot) for native HUD Skill Labels
     local sc_td = sdk.find_type_definition("app.HumanSkillContext")
     if sc_td then
@@ -153,7 +194,7 @@ local function install_hooks()
                 function(args)
                     local hs = thread.get_hook_storage()
                     hs.slot = nil
-                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and state.arisen_skill_ctx_addr ~= 0 then
+                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) and state.arisen_skill_ctx_addr ~= 0 then
                         if arg_addr(args[2]) == state.arisen_skill_ctx_addr then
                             local slot_int = sdk.to_int64(args[4]) & 0xFFFFFFFF
                             if slot_int >= 0 and slot_int <= 3 then
@@ -184,7 +225,7 @@ local function install_hooks()
                 function(args)
                     local hs = thread.get_hook_storage()
                     hs.is_arisen_jc = false
-                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and state.arisen_job_ctx_addr ~= 0 then
+                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) and state.arisen_job_ctx_addr ~= 0 then
                         if arg_addr(args[2]) == state.arisen_job_ctx_addr then
                             hs.is_arisen_jc = true
                         end
@@ -211,7 +252,7 @@ local function install_hooks()
                 function(args)
                     local hs = thread.get_hook_storage()
                     hs.is_arisen_chara = false
-                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and state.arisen_chara_addr ~= 0 then
+                    if state.active and cfg.native_hud_skill_hook and not S.in_internal_query and not (brain.on and not cfg.arisen_brain_keep_hud_redirect) and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) and state.arisen_chara_addr ~= 0 then
                         if arg_addr(args[2]) == state.arisen_chara_addr then
                             hs.is_arisen_chara = true
                         end
@@ -237,7 +278,7 @@ local function install_hooks()
                 dis_m,
                 function(args) end,
                 function(retval)
-                    if state.active and cfg.native_hud_skill_hook then
+                    if state.active and cfg.native_hud_skill_hook and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) then
                         if R.cling and cfg.hud_cling_grey ~= false then -- v0.9.119: on a monster the game decides
                             if R.cling_grey and (sdk.to_int64(retval) & 1) == 1 then R.cling_grey = R.cling_grey + 1 end
                             return retval
@@ -259,7 +300,8 @@ local function install_hooks()
                     thread.get_hook_storage()["this"] = args[2]
                 end,
                 function(retval)
-                    if state.active and cfg.native_hud_skill_hook and state.pawn_chara and state.pawn_human then
+                    if (state.active and cfg.native_hud_skill_hook and state.pawn_chara and state.pawn_human and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()))
+                       or palette_to_p1() then
                         local this_ptr = thread.get_hook_storage()["this"]
                         local this_ui = this_ptr and sdk.to_managed_object(this_ptr)
                         if this_ui then
@@ -316,7 +358,7 @@ local function install_hooks()
                 shift_m,
                 function(args) end,
                 function(retval)
-                    if state.active and cfg.native_hud_skill_hook and state.hud_shift_held then
+                    if state.active and cfg.native_hud_skill_hook and state.hud_shift_held and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) then
                         return sdk.to_ptr(1)
                     end
                     return retval

@@ -1,0 +1,68 @@
+{
+ "id": "spell-rings-3",
+ "title": "Spell rings for a played Sorcerer, from the game's own code path",
+ "intro": "About 4 min. Needs your Sorcerer pawn (High Flagration). Co-op off. The plan spawns three still goblins and removes them at the end.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev9",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-rings-3.json",
+  "show": [
+   "ver",
+   "played",
+   "hook",
+   "flag",
+   "targets"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "played": "local A=_G.DPC_API; local s=A.state(); local D=_G.DPC_dbg; return (s.played and ('pawn '..tostring(s.played.name or '?')) or 'Arisen')..', job '..tostring(D.state.pawn_job)",
+   "hook": "local D=_G.DPC_dbg; local s=D.R.sr; return string.format('rings fix %s, swaps %d, err %s', tostring(D.cfg.pawn_spell_rings_draw ~= false), s.swaps or 0, tostring(s.hook_err))",
+   "flag": "local st=_G.DPC_dbg.state; local c=st.pawn_chara; if not c then return '-' end; local ok,v=pcall(function() local d=c:get_field('<EachTempStatus>k__BackingField'):get_field('Data'); return ((d >> 39) & 1)==1 and 'SHOW SPELL LOCK-ON' or 'off' end); return ok and v or 'read failed'",
+   "targets": "local ok,v=pcall(function() local cm=sdk.get_managed_singleton('app.CharacterManager'); local ar=cm:call('get_ManualPlayer'); local pl=ar:call('get_GameObject'):call('getComponent(System.Type)', sdk.typeof('app.Player')); local t=pl:get_field('<LockOnCtrl>k__BackingField'):get_field('Targets'); return 'lock-on targets '..tostring(t:call('get_Count')) end); return ok and v or 'read failed'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true; _G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/4 SETUP: save first. Three still, unkillable goblins appear 10 m ahead. Take over your Sorcerer pawn (F7 to pick, F6). Co-op off. End when you're on him."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true; _G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "text": "2/4 FIX ON: aim at a goblin and chant High Flagration. Do the rune rings appear on the goblin while you chant? 'flag' should flash SHOW SPELL LOCK-ON while chanting; 'swaps' counts up. Cast 2-3 times. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = false",
+   "text": "3/4 FIX OFF (for comparison): same again. Rings should be gone. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true; _G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "4/4 Fix back on, goblins removed. Tell Claude what you saw in steps 2 and 3. End."
+  }
+ ]
+}

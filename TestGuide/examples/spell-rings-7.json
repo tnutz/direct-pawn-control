@@ -1,0 +1,74 @@
+{
+ "id": "spell-rings-7",
+ "title": "Spell rings for a played Mage (dev15: last frame's flags)",
+ "intro": "About 4 min. the Mage pawn (Mage). Co-op off. Spawns three still goblins and removes them at the end. The on/off switch is not saved.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev15",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-rings-7.json",
+  "show": [
+   "ver",
+   "played",
+   "fix",
+   "flag"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "played": "local st=_G.DPC_dbg.state; return st.active and ('pawn '..tostring(st.pawn_name)..' job '..tostring(st.pawn_job)) or 'Arisen'",
+   "fix": "local D=_G.DPC_dbg; local s=D.R.sr; return string.format('rings setting %s, fix %s, draw swaps %d, flag adds %d, err %s', tostring(D.cfg.pawn_spell_rings), tostring(D.cfg.pawn_spell_rings_draw ~= false), s.swaps or 0, s.flag_adds or 0, tostring(s.hook_err))",
+   "flag": "local st=_G.DPC_dbg.state; local c=st.active and st.pawn_chara; if not c then return '-' end; local ok,v=pcall(function() local t=c:get_field('<EachTempStatus>k__BackingField'); local d=t:get_field('Data'); local pd=t:get_field('PrevData'); return string.format('now: preparing %d rings %d | last frame: preparing %d rings %d', (d>>37)&1, (d>>39)&1, (pd>>37)&1, (pd>>39)&1) end); return ok and v or 'read failed'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true",
+   "cmds": [
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/5 SETUP: restart the game first if you haven't (the plan needs 0.9.179-dev15). Save. Three still, unkillable goblins appear 10 m ahead. Co-op off. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true",
+   "text": "2/5 Take over the Mage pawn (F7 to pick, F6). End when you're on her."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true",
+   "text": "3/5 FIX ON: chant High Flagration at a goblin and HOLD it until it fires. Rings on the goblin the whole time, start to finish? Then Focused Bolt once. 'flag adds' should count up while chanting. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = false",
+   "text": "4/5 FIX OFF (compare): the same High Flagration. Rings should be gone. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_draw = true",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "5/5 Fix back on, goblins removed. Tell Claude what you saw in steps 3 and 4 (and any crash or hitch). End."
+  }
+ ]
+}

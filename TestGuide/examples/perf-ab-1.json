@@ -1,0 +1,61 @@
+{
+ "id": "perf-ab-1",
+ "title": "Frame time A/B, part 1 of 3: crash notes off / on (Mod Doctor monitor in light mode)",
+ "intro": "About 4 min standing still. Part 2 and 3 follow after Claude swaps the monitor out and in; you'll be told when to press Reset Scripts.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev2",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 1,
+  "out": "test_guide/result_perf-ab-1.json",
+  "show": [
+   "perf",
+   "md",
+   "cn",
+   "bench"
+  ],
+  "probes": {
+   "perf": "local P=PERF; if not P or P.n==0 then return '-' end; local m=P.sum/P.n; return string.format('%s n=%d mean=%.3f ms (%.1f fps) sd=%.3f >12ms=%d >20ms=%d max=%.1f', P.tag, P.n, m, 1000/m, math.sqrt(math.max(0,P.sq/P.n-m*m)), P.s12, P.s20, P.max)",
+   "md": "local M=_G.MOD_DOCTOR; return M and (M.version..' '..tostring(M.state.mode)) or 'monitor off'",
+   "cn": "local D=_G.DPC_dbg; return D and tostring(D.cfg.crash_notes) or '-'",
+   "bench": "return BENCH or '-'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "SET UP: play the Arisen (no pawn taken, no co-op), stand somewhere the frame rate is BELOW 120 (a town street is good) and leave the camera still. Same spot for all three parts. End to start; then don't touch anything until the last step."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= false then D.cfg.crash_notes = false end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"1 off\" then PERF={tag=\"1 off\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "1/5 crash notes OFF: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= true then D.cfg.crash_notes = true end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"1 on\" then PERF={tag=\"1 on\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "2/5 crash notes ON: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= false then D.cfg.crash_notes = false end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"1 off b\" then PERF={tag=\"1 off b\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "3/5 crash notes OFF again: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "secs": 45,
+   "each_frame": "local D=_G.DPC_dbg; if D and D.cfg.crash_notes ~= true then D.cfg.crash_notes = true end\nlocal now=os.clock(); local P=PERF\nif not P or P.tag~=\"1 on b\" then PERF={tag=\"1 on b\",t0=now,last=now,n=0,sum=0,sq=0,s12=0,s20=0,max=0}; return end\nlocal dt=(now-P.last)*1000; P.last=now\nif now-P.t0<5 then return end\nP.n=P.n+1; P.sum=P.sum+dt; P.sq=P.sq+dt*dt; if dt>12 then P.s12=P.s12+1 end; if dt>20 then P.s20=P.s20+1 end; if dt>P.max then P.max=dt end",
+   "text": "4/5 crash notes ON again: 45 s. Hands off the controls; don't move the camera."
+  },
+  {
+   "secs": 4,
+   "each_frame": "if not BENCH then local D=_G.DPC_dbg; D.cfg.crash_notes=true; local R=D.R; if R.notes and R.notes.sess then local t=os.clock(); for i=1,20000 do R.notes_tick() end; BENCH=string.format('crash notes: %.2f microseconds per frame', (os.clock()-t)/20000*1e6) else BENCH='no session' end end",
+   "text": "5/5 timing the crash-notes step on its own (a short hitch here is the measurement)."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not CN_RESTORED then CN_RESTORED=true; local D=_G.DPC_dbg; D.cfg.crash_notes=false; D.save() end",
+   "text": "Part 1 done (crash notes back off). Tell Claude 'part 1 done' and wait; Claude takes the Mod Doctor monitor out, then you press Reset Scripts. End."
+  }
+ ]
+}

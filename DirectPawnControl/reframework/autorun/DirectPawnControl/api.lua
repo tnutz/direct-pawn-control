@@ -17,7 +17,8 @@ R.api = { regs = {}, on = {}, claims = {}, overrides = {}, next_id = 1 }
 R.API_FEATURES = { events = true, claims = true, overrides = true, players = true, coop2pads = true,
     players_n = true, characters = true, -- 1.1 (0.9.172): players 3+, characters offered by other mods
     control = true, -- 1.2 (0.9.173): possess / release_pawn
-    views = true } -- 1.3 (0.9.177-dev37): set_view_turn / view_axes, for split-screen mods
+    views = true, -- 1.3 (0.9.177-dev37): set_view_turn / view_axes, for split-screen mods
+    proc_angles = true } -- 0.9.179-dev27: set_view_turn's processor_angles (the provider turns the game's camera angle)
 -- 1.3: a split-screen mod gives each player their own view. The game moves a character relative to the main
 -- camera, so DPC turns that player's left stick by the angle the mod returns (their view's yaw minus the main
 -- view's yaw, radians). One provider; R.view_turn = { fn, mod, n, err }.
@@ -83,9 +84,13 @@ R.primary_cam = function()
     end
     return sdk.get_primary_camera()
 end
-R.view_rot = function(chara, ax, ay)
+-- into_processor: the stick goes into a game input processor (the Arisen's, or a played pawn's native one). With a
+-- provider that turns the camera angle those processors read (opts.processor_angles, 0.9.179-dev27), the processor
+-- already works in that player's view, so the stick is left as it is (turning it too would turn it twice).
+R.view_rot = function(chara, ax, ay, into_processor)
     local vt = R.view_turn
     if not (vt and chara) or (ax == 0 and ay == 0) then return ax, ay end
+    if into_processor and vt.proc then vt.proc_skips = (vt.proc_skips or 0) + 1; return ax, ay end
     local ok, d = pcall(vt.fn, chara)
     if not ok then vt.err = tostring(d); vt.n_err = (vt.n_err or 0) + 1; return ax, ay end
     if type(d) ~= "number" or d ~= d or d == 0 then return ax, ay end
@@ -259,7 +264,8 @@ R.api_build = function()
         if fn == nil then R.view_turn = nil; return true end
         if type(fn) ~= "function" then return nil, "expected a function" end
         R.view_turn = { fn = fn, mod = tostring(opts.mod or "a mod"), n = 0,
-            active = type(opts.active) == "function" and opts.active or nil } -- dev38
+            active = type(opts.active) == "function" and opts.active or nil, -- dev38
+            proc = opts.processor_angles == true } -- 0.9.179-dev27
         log_msg("Mod API: " .. R.view_turn.mod .. " turns players' sticks for their own views")
         return true
     end
@@ -279,6 +285,12 @@ R.api_build = function()
             if not a or a == R.KB_ADDR then return nil end
             for _, d in ipairs(R.tp_devs()) do if d:get_address() == a then return R.tp_read(d) end end
             return nil
+        end
+        -- 0.9.179-dev28: classic co-op with player 2 on the Arisen swaps the roles (R.tp.p1 is the Arisen's controller,
+        -- player 2's): answer by person, not by role, so player 2's view turns with player 2's own right stick
+        if t.swapped and t.p1 and t.p2 then
+            if p == 1 then return t.p2v or by_addr(t.p2) end
+            if p == 2 then return t.p1 ~= R.KB_ADDR and (t.p1v or by_addr(t.p1)) or nil end
         end
         if p == 1 then return t.p1 ~= R.KB_ADDR and t.p1v or nil end
         if p == 2 then

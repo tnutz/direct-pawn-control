@@ -1,0 +1,68 @@
+{
+ "id": "coop-own-1",
+ "title": "Co-op: player 1 keeps keyboard and mouse (and his controller); the keys are his",
+ "intro": "About 10 min. Two people (or one with two hands): player 1 on KEYBOARD AND MOUSE, player 2 on a CONTROLLER; step 8 adds a controller for player 1. The plan turns split screen off, on for step 7, and back to how you had it at the end.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev6",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 2,
+  "out": "test_guide/result_coop-own-1.json",
+  "show": [
+   "ver",
+   "split",
+   "who",
+   "p1dev",
+   "guard"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return S.active and 'split' or 'one view'",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..(c.ar2 and ', P2 on Arisen' or '')..')'",
+   "p1dev": "local R=_G.DPC_dbg.R; if not (R.cp and R.cp.on) then return '-' end; local a=R.p1_pad_addr(); return (a and 'P1: keyboard+mouse + controller' or 'P1: keyboard+mouse only')..(R.cp.kb and ', one controller' or ', two controllers')",
+   "guard": "local R=_G.DPC_dbg.R; return string.format('stick blocks %d, P1 camera %d, F7 picks %d', R.p1_clamps or 0, R.split_cam_n or 0, (R.cp and R.cp.picks) or 0)"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if OWN_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then OWN_SPLIT = S.cfg.enabled; S.cfg.enabled = false end end",
+   "text": "1/9 SETUP: this plan turns split screen off now and on for step 7, and puts it back as you had it at the end. You need player 2's controller; for step 8 also a controller for player 1. Stand somewhere quiet with your pawns nearby. End."
+  },
+  {
+   "wait": true,
+   "text": "2/9 PLAYER 1 ON KEYBOARD AND MOUSE: end co-op if it's on. Put player 1's controller down. As the Arisen on the keyboard, press Ctrl+F6, then player 2 touches his controller. 'p1dev' should say keyboard+mouse only. Player 2 pushes his LEFT stick: does the Arisen (player 1) stay put? Player 1 still walks with WASD? End."
+  },
+  {
+   "wait": true,
+   "text": "3/9 F7 IS PLAYER 1'S: press F7 a few times. A marker moves over pawns (player 2's pawn never changes, nothing switches). Press F6: player 1 takes the marked pawn ('who' says P1 on that pawn). End."
+  },
+  {
+   "wait": true,
+   "text": "4/9 THE BUG FROM LAST TIME: player 1 is on a pawn now. Player 2 pushes his LEFT stick around: player 1's pawn must stay put (he only moves with WASD). Player 2's buttons don't act on player 1's pawn either. 'stick blocks' counts up while player 2 pushes. End."
+  },
+  {
+   "wait": true,
+   "text": "5/9 PLAYER 2 TAKES THE ARISEN (allowed now with player 1 on keyboard): player 2 presses his take-control combination (L1 + left stick click) until he is on the Arisen ('who': P2 Arisen). He walks him around: fine? His left stick still doesn't move player 1's pawn? Press F8: a note says the Arisen is player 2's and he stays put. Press Numpad 7: the pawns come to PLAYER 1's pawn and the Arisen stays with player 2. End."
+  },
+  {
+   "wait": true,
+   "text": "6/9 Player 2 swings his RIGHT stick: player 1's camera must not turn. Player 1 moves the mouse: it turns. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "local S=_G.DPC_SplitScreen; if S and not OWN_SPLIT_ON then OWN_SPLIT_ON = true; S.cfg.enabled = true end",
+   "text": "7/9 SPLIT SCREEN (turned on now): player 2's right stick turns only his view; the mouse turns only player 1's; player 2's left stick doesn't move player 1. End co-op (Ctrl+F6) when done. End."
+  },
+  {
+   "wait": true,
+   "text": "8/9 PLAYER 1 WITH A CONTROLLER: player 1 picks up his controller and moves the Arisen with it, then presses Ctrl+F6; player 2 touches the other controller. 'p1dev' should say keyboard+mouse + controller. Player 1 swaps freely: mouse turns his view, his right stick turns it, WASD and his stick both walk. Player 2's sticks don't move player 1 or his view. Player 2 takes the Arisen once (L1 + left stick click): still all fine? End co-op. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not OWN_DONE then OWN_DONE = true; local S=_G.DPC_SplitScreen; if S and OWN_SPLIT ~= nil then S.cfg.enabled = OWN_SPLIT; S.save() end end",
+   "text": "9/9 Done; split screen is back to how you had it. End."
+  }
+ ]
+}

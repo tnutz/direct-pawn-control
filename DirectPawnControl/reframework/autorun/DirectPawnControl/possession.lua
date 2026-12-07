@@ -549,6 +549,7 @@ local function release_possession(reason)
     R.cp_last_rel = reason -- v0.9.171: why the main played pawn was let go (co-op, both on pawns)
     write_trace("release_possession begin", reason)
     log_msg("Releasing possession (" .. tostring(reason or "manual") .. ") -> Returning to Arisen")
+    if R.notes_event then R.notes_event("release " .. tostring(reason or "manual")) end
     R.note = { text = "Back to the Arisen", t_end = os.clock() + 3.0 }
     if R.aim_stop then pcall(R.aim_stop) end -- v0.9.29: hand the aim camera back
     if R.ar_lock then pcall(R.ar_lock_remove, "release") end -- v0.9.168: the Arisen takes the game's lock-on back
@@ -660,6 +661,11 @@ local function release_possession(reason)
     state.arisen_was_following = false
     state.last_action_str = "Returned to Arisen"
     write_trace("release_possession complete")
+    -- 0.9.179-dev2: crash notes get the released state now, not on the next frame. Alt + F4 with a pawn played
+    -- tears the pawn down (release "teardown") and the process ends before another frame, so dev1 kept
+    -- possessing=<pawn> in the file and the next start called the quit a crash (live test doctor-crash-2).
+    if R.notes_tick then pcall(R.notes_tick) end
+    if R.spell_rings_off then pcall(R.spell_rings_off, "released") end -- 0.9.179-dev3
 end
 
 -- v0.7.6: release BEFORE the scene tears down. Returning to title while possessed crashed twice
@@ -727,6 +733,7 @@ R.abort_interact = function(ch)
     local ai = R.busy_interact(ch)
     if not ai then return false end
     local ok = pcall(ai.set_field, ai, "IsNeedAbort", true)
+    if R.notes_event then R.notes_event("stand up first (interaction aborted)") end
     return ok
 end
 -- 0.9.176-dev7 co-op: the same stand-up-first for co-op take-overs (co-op start, the co-op character change,

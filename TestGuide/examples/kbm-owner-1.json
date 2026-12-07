@@ -1,0 +1,56 @@
+{
+ "id": "kbm-owner-1",
+ "title": "Keyboard and mouse are player 1's while player 2 plays the Arisen; player 1 can look up",
+ "intro": "About 3 min, two people, two controllers, the game window in front (click into it). Nothing to save first: nothing changes your world.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev34",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 10,
+  "out": "test_guide/result_kbm-owner-1.json",
+  "show": [
+   "ver",
+   "who",
+   "kb",
+   "cam"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local C=_G.CameraDistance_API; return (A and A.dpc_version or 'no API')..' / camera '..tostring(C and C.version)",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..', two pads '..tostring(R.tp_on and R.tp_on())..')'",
+   "kb": "local R=_G.DPC_dbg.R; local S=require('DirectPawnControl/shared'); local st=S.state; local F=S.ACTION_FLAGS; local b=(F.Jump or 0)|(F.AttackS or 0)|(F.AttackL or 0); local a=st.arisen_input and ((st.arisen_input:get_field('ButtonOnFlags') or 0)&b) or -1; local p=st.pawn_input and ((st.pawn_input:get_field('ButtonOnFlags') or 0)&b) or -1; local k=R.kbp1 or {}; local uim=sdk.get_managed_singleton('app.UserInputManager'); local kbm=uim and tostring(uim:call('get_isEnableKeyboardMouseInput')); return string.format('kbm-p1 %s cut %d stick-fix %d | jump/attack: Arisen 0x%x, P1 pawn 0x%x | game keyboard %s', tostring(k.on), k.cut or 0, k.n or 0, a, p, kbm)",
+   "cam": "local cm=sdk.get_managed_singleton('app.CameraManager'); local mc=cm:get_field('_MainCameraControllers'):get_element(0); local z=mc:call('get_AxisZ'); local C=_G.CameraDistance_API; local d,h,l,off=0,false,0,false; if C and C.crane then d,h,l,off=C.crane() end; return string.format('P1 view %.0f deg | crane +%.0f wall %s off-for-split %s', math.deg(math.asin(math.max(-1,math.min(1,z.y)))), d, tostring(h), tostring(off))"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/5 SETUP (about 3 min, two people, two controllers, game window in front). 'ver' must say 0.9.179-dev34 / camera 2.9.21-dev1. Start split-screen co-op with player 2's controller claimed, player 1 on a pawn, player 2 on the Arisen ('who' says P1 pawn, P2 Arisen, classic, two pads true). 'kb' should say kbm-p1 true. End.",
+   "cmds": [
+    {
+     "cmd": "set",
+     "key": "coop_kbm_p1",
+     "value": true
+    }
+   ],
+   "each_frame": "if KBMO_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then KBMO_SPLIT = S.cfg.enabled; S.cfg.enabled = true end end"
+  },
+  {
+   "wait": true,
+   "text": "2/5 KEYS (player 1): press Space a few times, then left click, then right click. Player 1's PAWN should jump and attack; the ARISEN should not. Then hold W: player 1's pawn walks, the Arisen stays put. End."
+  },
+  {
+   "wait": true,
+   "text": "3/5 MOUSE (player 1): move the mouse: it turns player 1's view only. Push the view all the way UP and hold it 3 s, also next to a wall or slope: it should stay up (the 'cam' line: P1 view should stay near 50, crane +0). End."
+  },
+  {
+   "wait": true,
+   "text": "4/5 BOTH AT ONCE: player 1 holds W while player 2 walks the Arisen sideways with his stick and presses jump. The Arisen goes player 2's way and jumps; player 1's pawn walks forward. End."
+  },
+  {
+   "secs": 3,
+   "text": "5/5 Done. Split screen's setting is put back. Thank you!",
+   "each_frame": "if KBMO_SPLIT ~= nil then local S=_G.DPC_SplitScreen; if S then S.cfg.enabled = KBMO_SPLIT end; KBMO_SPLIT = nil end"
+  }
+ ]
+}

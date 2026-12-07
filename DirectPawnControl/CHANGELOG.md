@@ -2,6 +2,143 @@
 
 One line per change, newest first.
 
+- 0.9.179-dev141 (2026-12-06): the skill hold is counted in game frames (skill lab verified)
+- 0.9.179-dev140 (2026-12-06): a late chord partner does nothing, as for the Arisen
+- 0.9.179-dev139 (2026-12-06): the loot prompt shows player 1's keyboard key
+- 0.9.179-dev138 (2026-12-06): player 1's pawn on the game route holds a lone chord skill like the game
+- 0.9.179-dev137 (2026-12-06): pawn skills with skills 5 / 6 assigned wait the game's own hold time
+- 0.9.179-dev136 (2026-12-06): bow aim on a shared screen, 24 of 24 in the bow aim lab
+- 0.9.179-dev135 (2026-12-06): one target pick and one lock-on writer for every played pawn (rule 6a)
+- 0.9.179-dev134 (2026-12-06): shared screen: the left stick turns a bow user's aim; bow aim lab
+- 0.9.179-dev133 (2026-12-06): shared screen: a bow user aims where he faces (no snap to the camera), long skill shots stay free
+- 0.9.179-dev132 (2026-12-06): skills fired from aim skip the game's target search
+- 0.9.179-dev131 (2026-12-06): free aim holds through the shot fired on release; cycle characters holding the shoulder button
+- 0.9.179-dev130 (2026-12-06): free aim holds through skills fired from aim
+- 0.9.179-dev129 (2026-12-06): free aim lets go of DPC's target
+- 0.9.179-dev128 (2026-12-06): bow users' ring fades while aiming; the Arisen keeps the game's pick through a cast
+- 0.9.179-dev126 (2026-12-06): player 2's pawn (and players 3+) follow the game's own pick too
+- 0.9.179-dev125 (2026-12-06): R3 no longer resets the camera while it picks targets / parts, in every co-op arrangement
+- 0.9.179-dev124 (2026-12-06): shorter, tunable wait before the camera takes over a held flick
+- 0.9.179-dev123 (2026-12-06): a full flick switches target as it reaches full, even when held
+- 0.9.179-dev122 (2026-12-06): player 2's input is zero while his controller is being found again; one short join hold for every controller
+- 0.9.179-dev121 (2026-12-06): at a join player 1 keeps his controller as well as keyboard and mouse
+- 0.9.179-dev120 (2026-12-06): CRASH fix: no physics rays in the test spawner
+- 0.9.179-dev119 (2026-12-06): no wrap-around at the edge
+- 0.9.179-dev118 (2026-12-06): flick lab findings: player 2's flicks with player 1 on the keyboard, fast flick pairs, empty enemy list
+- 0.9.179-dev117 (2026-12-06): test spawns stand on the ground, not inside hills
+- 0.9.179-dev116 (2026-12-06): the side pick falls back when the camera can't be read; the log says why
+- 0.9.179-dev115 (2026-12-06): flick picks place enemies from the camera, not draw.world_to_screen
+- 0.9.179-dev114 (2026-12-06): the camera eases in when it takes over a held flick; toggle and ease setting
+- 0.9.179-dev113 (2026-12-06): a flick at the edge wraps round to the other side
+- 0.9.179-dev112 (2026-12-06): a flick held out turns the camera; quick flicks up to 0.2 s count
+- 0.9.179-dev111 (2026-12-06): one rule for the camera and flicks: no push falls in a gap
+- 0.9.179-dev110 (2026-12-06): fast repeated target flicks all count
+- 0.9.179-dev109 (2026-12-06): player 1's pawn had no target with both players on pawns
+- 0.9.179-dev108 (2026-12-06): DPC cleared the game's lock-on mid-shot on a target the game picked
+- 0.9.179-dev107 (2026-12-06): a player's dot fades out instead of vanishing
+- 0.9.179-dev106 (2026-12-06): a pig in the test battery
+- 0.9.179-dev105 (2026-12-06): animals get a ring only when the game picks them; the Arisen side follows the game's pick too
+- 0.9.179-dev104 (2026-12-06): the ring follows the game's own lock-on pick when DPC has none
+- 0.9.179-dev103 (2026-12-06): no game nameplate over a played character in shared screen
+- 0.9.179-dev102 (2026-12-06): rule 6a audit, the rest of the mod: dots with both on pawns, overlay hiding and gyro in every arrangement
+- 0.9.179-dev101 (2026-12-06): every player picks parts; rule 6a (per player, not per character)
+- 0.9.179-dev100 (2026-12-06): both on pawns: player 1's flicks and R3 read from his own controller
+- 0.9.179-dev99 (2026-12-06): Alt tap keeps the target, no middle mouse button; every piece of a big corpse's loot
+- 0.9.179-dev98 (2026-12-05): R3 held = that player's stick is out of the camera, in every camera branch
+- 0.9.179-dev97 (2026-12-05): kept target stays when he turns; R3 tap on the played Arisen keeps; R3 held never turns the camera
+- 0.9.179-dev96 (2026-12-05): no enemy switch while picking parts; a picked part keeps its enemy
+- 0.9.179-dev95 (2026-12-05): Alt + wheel and Alt + mouse pick parts for player 1
+- 0.9.179-dev94 (2026-12-05): player 1's mouse wheel switches targets; middle button + wheel = parts
+- 0.9.179-dev93 (2026-12-05): both-on-pawns co-op: player 1's pawn gets a target and the dots show
+- 0.9.179-dev92 (2026-12-05): R3 held steps through several parts
+- 0.9.179-dev91 (2026-12-05): a held R2 no longer holds the Arisen's lock-on
+- 0.9.179-dev90 (2026-12-05): audit of every lock-on DPC can put on a played Arisen
+- 0.9.179-dev89 (2026-12-05): the Arisen's shared-screen target for player 1 too; LT no longer snaps his run; R3 release camera
+- 0.9.179-dev88 (2026-12-05): hold R3 + right stick to pick a monster's part
+- 0.9.179-dev87 (2026-12-05): shared screen marks targets with the dots only, the same for everyone
+- 0.9.179-dev86 (2026-12-05): shared screen: the Arisen played by player 2+ targets like a played pawn
+- 0.9.179-dev85 (2026-12-05): no camera swing behind the Arisen when his spell fires
+- 0.9.179-dev84 (2026-12-05): player 1's target no longer locks the Arisen when player 2 plays him
+- 0.9.179-dev83 (2026-12-05): a caster keeps his target to the end of the spell
+- 0.9.179-dev82 (2026-12-05): shared-screen co-op: casters aim at their target, not along the shared camera
+- 0.9.179-dev81 (2026-12-05): shared-screen co-op keeps its camera when the Arisen casts
+- 0.9.179-dev80 (2026-12-05): a played pawn's pickup prefers items over an already-looted corpse
+- 0.9.179-dev79 (2026-12-05): a casting Arisen no longer pulls the shared camera in; his rings in split screen
+- 0.9.179-dev78 (2026-12-05): player 1's card shows keyboard keys when he last used the keyboard
+- 0.9.179-dev77 (2026-12-05): player 1's controller turns his prompts to controller with player 2 on the Arisen
+- 0.9.179-dev76 (2026-12-05): player 1's button prompts follow only his own devices
+- 0.9.179-dev75 (2026-12-05): Ctrl really is held now (left / right modifier keys)
+- 0.9.179-dev74 (2026-12-05): Ctrl lights player 1's skill palette in shared-screen co-op
+- 0.9.179-dev73 (2026-12-02): any played character keeps the HUD awake
+- 0.9.179-dev72 (2026-12-02): Salamander and the walk-in for Flagration also against a flier
+- 0.9.179-dev71 (2026-12-02): he walks in for Flagration (the pawn's 9 m); flying from the game's flag
+- 0.9.179-dev70 (2026-12-02): a second press repeats the dropped spell
+- 0.9.179-dev69 (2026-12-02): spells that can't land are skipped (Flagration reach skip seen live; air test not seen)
+- 0.9.179-dev68 (2026-12-02): a dropped spell press is pressed again
+- 0.9.179-dev67 (2026-12-02): Salamander keeps the scored part
+- 0.9.179-dev66 (2026-12-02): the right ground spell, the real body point, the lock kept while casting
+- 0.9.179-dev65 (2026-12-02): ground spells aim at the body (superseded by dev66)
+- 0.9.179-dev64 (2026-12-02): a caster's skill waits for his bolt to finish
+- 0.9.179-dev63 (2026-12-02): fire spells take turns at the wings
+- 0.9.179-dev62 (2026-12-02): no wing burning while the monster is Wet (live: no Wet in the run, aim unchanged)
+- 0.9.179-dev61 (2026-12-02): going for the wings, the Arisen casts a fire spell
+- 0.9.179-dev60 (2026-12-02): the Arisen sets a flying monster's wings alight first
+- 0.9.179-dev59 (2026-12-02): the Arisen's brain scores body parts for his own skills
+- 0.9.179-dev58 (2026-12-02): the Arisen's brain aims at the body part the AI pawns attack
+- 0.9.179-dev57 (2026-12-02): the leap, for real this time: the processor Param's dash-action flag
+- 0.9.179-dev56 (2026-12-02): the leap's sprint check reads the game's input, not Human.IsDash
+- 0.9.179-dev55 (2026-12-02): the Arisen's brain aims at a big monster's nearest part
+- 0.9.179-dev54 (2026-12-02): the Arisen's brain accounts for big bodies
+- 0.9.179-dev53 (2026-12-02): the leap uses DPC's own pawn processors
+- 0.9.179-dev52 (2026-12-02): fight recorder for the Arisen brain (no behaviour change)
+- 0.9.179-dev51 (2026-12-02): a played pawn's sprint-jump is the Arisen's flying leap
+- 0.9.179-dev50 (2026-12-02): sprint cost in the game's units; recorder for jump costs
+- 0.9.179-dev49 (2026-12-02): the pawn filter is found through its handler, and passed through
+- 0.9.179-dev48 (2026-12-02): a played pawn's stamina costs follow the Arisen's rules
+- 0.9.179-dev47 (2026-12-02): the sprint cost reaches native controls and every mode
+- 0.9.179-dev46 (2026-12-02): a possessed pawn pays stamina for sprinting
+- 0.9.179-dev45 (2026-12-02): player 1's pane's gauge, item cross and minimap are his pawn's while player 2 plays the Arisen
+- 0.9.179-dev44 (2026-12-02): skill names per vocation: no more Flagration / High Flagration flicker
+- 0.9.179-dev43 (2026-12-02): player 1's shared keys: the action alone, the skill with the skill shift
+- 0.9.179-dev41 / dev42 (2026-12-02): the chant's opening turn is cut short once he faces the camera
+- 0.9.179-dev39 / dev40 (2026-12-02): a played caster aims his chant from the press
+- 0.9.179-dev37 (2026-12-01): players 2+ too: each played caster turns with HIS view while his spell fires
+- 0.9.179-dev38 (2026-12-01): the spell turn leaves the chant to the processor
+- 0.9.179-dev36 (2026-12-01): a possessed caster turns with the camera while his spell fires
+- 0.9.179-dev35 (2026-12-01): the game's skill palette is player 1's while player 2 plays the Arisen
+- 0.9.179-dev34 (2026-12-01): keyboard and mouse belong to player 1 while player 2 plays the Arisen
+- 0.9.179-dev33 (2026-12-01): the skill palette no longer flickers while player 2 plays the Arisen
+- 0.9.179-dev32 (2026-12-01): the played Arisen never gets DPC's spell ring
+- 0.9.179-dev31 (2026-12-01): co-op spell rings for every played caster
+- 0.9.179-dev30 (2026-12-01): cleanup; the fake game runs on the game's real enum values
+- 0.9.179-dev29 (2026-12-01): player 2 on the Arisen (brain path) keeps his input all frame, without dev22's skills bug
+- 0.9.179-dev28 (2026-12-01): classic co-op with player 2 on the Arisen works in split screen
+- 0.9.179-dev27 (2026-12-01): split screen: each player's character steers, chants and aims in its own view
+- 0.9.179-dev26 (2026-12-01): player 2 on the Arisen is "classic" again in split screen
+- 0.9.179-dev25 (2026-12-01): the chant fix covers player 2's pawn too
+- 0.9.179-dev24 (2026-12-01): player 2's Arisen chants face player 2's view, not player 1's camera
+- 0.9.179-dev23 (2026-12-01): dev22 reverted
+- 0.9.179-dev21 (2026-12-01): player 2's Arisen keeps his own spell rings
+- 0.9.179-dev20 (2026-12-01): player 2 on the Arisen walks where his half stick points
+- 0.9.179-dev19 (2026-12-01): a tapped sprint keeps a played pawn sprinting
+- 0.9.179-dev18 (2026-12-01): ring switching on by default
+- 0.9.179-dev17 (2026-12-01): the played caster gets the Arisen's lock-on update type while chanting
+- 0.9.179-dev16 (2026-12-01): ring-move recorder / switch back on
+- 0.9.179-dev15 (2026-12-01): ring flag on last frame's word (WORKS)
+- 0.9.179-dev14 (2026-12-01): crash with the ring fix on; worker-thread hooks removed
+- 0.9.179-dev13 (2026-12-01): the old ui020804 write switched the ring fix off
+- 0.9.179-dev12 (2026-12-01): Arisen's own chant rings hidden while a pawn is played; ring-move experiment
+- 0.9.179-dev11 (2026-11-30): rings through the ready phase too
+- 0.9.179-dev10 (2026-11-30): the chant's lock-on flag for a played caster
+- 0.9.179-dev9 (2026-11-30): spell rings from the game's own code path (read, not guessed)
+- 0.9.179-dev8 (2026-11-30): spell rings experiment
+- 0.9.179-dev7 (2026-11-30): spell rings were hidden by DPC's own Magick Archer ring hook
+- 0.9.179-dev6 (2026-11-30): co-op ownership: player 1 plays as in the game, the keys are his
+- 0.9.179-dev5 (2026-11-30): co-op matrix check; player 1's controller in split screen
+- 0.9.179-dev4 (2026-11-30): split screen with player 2 on the Arisen
+- 0.9.179-dev3 (2026-11-30): split screen camera on player 1's device in every arrangement; spell lock-on rings
+- 0.9.179-dev2 (2026-11-30): crash notes take the released state at once
+- 0.9.179-dev1 (2026-11-28): crash notes (off by default); two lint findings from the Mod Doctor work
 - **0.9.178 (2026-11-26): release**
 - 0.9.178-dev20 (2026-11-26): the Arisen's climbing camera no longer holds the view while a pawn is played
 - 0.9.178-dev19 (2026-11-26): player 1's PS5 touchpad opens the map with player 2 on the Arisen

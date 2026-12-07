@@ -159,6 +159,8 @@ R.np_tick = function()
             -- players 3+'s sticks (reported: the cameras of players 3 and 4 did nothing; bridge: sl.pad nil on both). Kept here.
             sl.pad_cam = { b = v.b or 0, lx = v.lx or 0.0, ly = v.ly or 0.0, rx = v.rx or 0.0, ry = v.ry or 0.0 } -- raw (np_aim takes R3 out of v)
             if sl.active then pcall(R.np_aim, sl, now) end
+            -- dev101: while this player picks parts (R3 held, or his stick not yet back at centre), his stick is not the camera
+            if R.part_blocked and R.part_blocked(sl.part_sd) then sl.pad_cam.rx, sl.pad_cam.ry = 0.0, 0.0 end
         else
             sl.pad, sl.pad_cam = { b = 0, lx = 0.0, ly = 0.0 }, nil
             if not sl.pad_lost then
@@ -213,39 +215,33 @@ end
 -- 0.9.172-dev36: players 3+ aim like player 2: a quick right-stick flick keeps the next enemy on that side, R3 lets
 -- go (back to the automatic target). R3 is taken out of their buttons, as for player 2.
 R.np_side = function(sl, dir)
-    local ds = imgui.get_display_size()
-    local w = ds and ds.x or 1920
     local px, _, pz = brain_pos(sl.chara)
     if not px then return nil end
-    local cx = nil
-    if sl.tgt then
-        local x, y, z = brain_pos(sl.tgt)
-        cx = x and R.ta_sx({ x = x, y = y, z = z })
+    local vc = R.view_cam(sl.chara) -- dev115: camera-based side order (draw.world_to_screen can answer nothing here)
+    local cx = 0.0
+    -- dev118 (flick lab: two fast flicks went from the old target, or the wrong way): the current target is the one a
+    -- flick just kept (sl.pin); sl.tgt only catches up on the slot's next target tick (0.1 s)
+    local cur = sl.pin or sl.tgt
+    if cur and not brain_alive(cur) then cur = sl.tgt end
+    if cur then
+        local x, y, z = brain_pos(cur)
+        cx = R.view_x(vc, x, y, z) or 0.0
     end
-    if not cx then
-        local x, y, z = brain_pos(sl.chara)
-        cx = x and R.ta_sx({ x = x, y = y, z = z }) or w * 0.5
-    end
-    local best, gap = nil, nil
+    local items = {}
     local em = sdk.get_managed_singleton("app.EnemyManager")
     local arr = em and call(em, "getAllEnemies")
     local n = arr and call(arr, "get_Count") or 0
     for i = 0, n - 1 do
         local ok, e = pcall(function() return arr[i]:get_field("_Chara") end)
-        if ok and e and brain_alive(e) and not (sl.tgt and same_obj(e, sl.tgt)) then
+        if ok and e and brain_alive(e) and not (cur and same_obj(e, cur)) then
             local ex, ey, ez = brain_pos(e)
             if ex and (ex - px) ^ 2 + (ez - pz) ^ 2 <= 45.0 ^ 2 then
-                local sx = R.ta_sx({ x = ex, y = ey, z = ez })
-                if sx and sx > 0 and sx < w then
-                    local dx = sx - cx
-                    if (dir > 0 and dx > 1) or (dir < 0 and dx < -1) then
-                        if not gap or math.abs(dx) < gap then best, gap = e, math.abs(dx) end
-                    end
-                end
+                local sx = R.view_x(vc, ex, ey, ez)
+                if sx then items[#items + 1] = { e = e, sx = sx } end
             end
         end
     end
-    return best
+    return R.side_pick(items, cx, dir, "P" .. tostring(sl.player))
 end
 R.np_aim = function(sl, now)
     local p = sl.pad
@@ -255,18 +251,38 @@ R.np_aim = function(sl, now)
     local b = p.b or 0
     if (b & l3) ~= 0 then sl.r3_prev, sl.r3_t = false, nil; return end -- L3 + R3: join / leave / take, left alone
     local down = (b & r3) ~= 0
+    -- dev101, every player can pick parts: R3 held + right stick picks the target's parts, as
+    -- for player 1 and the classic pawn (R.part_input, a part state per player); a short R3 tap with no pick toggles
+    -- keep (keep the current target / back to automatic). Player 2's pawn in both-pawns co-op comes here too.
+    local sd = R.part_sd_of(sl)
+    local cur = sl.pin or sl.tgt
+    if cur and not brain_alive(cur) then cur = nil end
+    local used = cfg.coop_aim_parts ~= false and R.part_input(sd, down, p.rx or 0.0, p.ry or 0.0, cur) or false
     if down and not sl.r3_prev then sl.r3_t = now end
-    if not down and sl.r3_prev and sl.r3_t and now - sl.r3_t < 0.4 and sl.pin then
-        sl.pin, sl.tgt_next = nil, 0
-        R.ta_note("Player " .. sl.player .. ": automatic target")
+    if not down and sl.r3_prev and sl.r3_t and now - sl.r3_t < 0.4 and not used then
+        if sl.pin then
+            sl.pin, sl.tgt_next = nil, 0
+            R.ta_note("Player " .. (sl.player or "?") .. ": automatic target")
+        elseif sl.tgt and brain_alive(sl.tgt) then
+            sl.pin, sl.tgt_next = sl.tgt, 0
+            R.ta_note("Player " .. (sl.player or "?") .. ": target kept")
+        end
     end
     sl.r3_prev = down
     p.b = b & ~r3
     sl.fa = sl.fa or {}
+    sl.fa.who = "P" .. tostring(sl.player) -- dev111: R.flick_log
+    if down or R.part_blocked(sd) then return end -- picking parts: no flicks, the target stays
     local d = R.flick_step(sl.fa, p.rx or 0.0, p.ry or 0.0, now)
+    -- dev118: a flick that found nothing it could place is tried again for up to 0.3 s
+    if not d and sl.fl_retry and now < (sl.fl_retry_until or 0) then d = sl.fl_retry end
+    sl.fl_retry = nil
     if d then
         local e = R.np_side(sl, d)
-        if e then sl.pin, sl.tgt_next = e, 0; R.ta_note("Player " .. sl.player .. ": target kept (R3 lets go)") end
+        if e then sl.pin, sl.tgt_next = e, 0; R.ta_note("Player " .. sl.player .. ": target kept (R3 lets go)")
+        elseif (R.side_last_n or 0) == 0 then
+            sl.fl_retry, sl.fl_retry_until = d, sl.fl_retry_until and sl.fl_retry_until > now and sl.fl_retry_until or now + 0.3
+        end
     end
 end
 -- the played characters of players 3+, in player order (for R.players, sound, the camera)
@@ -334,7 +350,7 @@ R.ar2_tick = function()
         on, ax, ay, mag = 0, 0.0, 0.0, 0.0
     end
     mag = mag or 0.0
-    if R.view_turn then ax, ay = R.view_rot(state.arisen_chara, ax or 0.0, ay or 0.0) end -- 1.3
+    if R.view_turn then ax, ay = R.view_rot(state.arisen_chara, ax or 0.0, ay or 0.0, true) end -- 1.3: into his processor
     local sx, sy = 0.0, 0.0
     if mag > 0.001 then sx, sy = (ax or 0.0) / mag, (ay or 0.0) / mag end
     R.ar2_src = { want = on or 0, sx = sx, sy = sy, mag = mag, until_t = now + 0.25, label = "player 2" }
@@ -397,7 +413,9 @@ R.cp_tick = function()
         end
         return
     end
-    -- both on pawns
+    -- both on pawns. 0.9.179-dev6: "one controller or two" follows the controllers here too (it was fixed at the
+    -- session start: a Ctrl + F6 start stayed "one controller" after player 2 claimed his)
+    c.kb = not R.cp_two()
     if not state.active then
         local why = tostring(R.cp_last_rel or "")
         if why:find("loading") or why:find("cutscene") or why:find("teardown") or why:find("script") or why:find("arisen died") then
@@ -423,7 +441,7 @@ R.cp_tick = function()
         end
         if nxt then
             R.cp_apply({ [1] = state.pawn_idx, [2] = nxt }, "P2's pawn " .. why)
-        elseif not c.kb then
+        elseif cfg.coop_any then -- 0.9.179-dev6: one controller too
             R.cp_apply({ [1] = state.pawn_idx, [2] = "arisen" }, "P2's pawn " .. why)
         else
             R.cp_end("P2's pawn " .. why)
@@ -520,3 +538,6 @@ re.on_frame(function()
         end)
     end
 end)
+
+-- 0.9.179-dev24/25's chant hook (R.ar2_aim) is gone in dev27: DPC Split Screen now turns the camera angle every
+-- processor reads (stick, chant, aim) for the character's own player (processor_angles).

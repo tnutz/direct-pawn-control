@@ -1,0 +1,7 @@
+dev59 griffin fight (hands-off, Sorcerer Arisen on the brain, pawn possessed), about 70 s
+skills 24,25,64,62,63 -> elements fire, thunder, ice; no weapon physical type (caster)
+modes: engage 90, cast 37, turn 5, backoff 2, skill 8 (of 142 samples)
+aim: Head_0 the whole fight; score 4.5-6.0 (weak 0.7 reach 1.0 dist 0.08-0.74 party 0.0-0.5)
+part damage rates read from the griffin (best of his elements):
+  Head_0 1.2 | Hip 0.8 | the four ankles 0.4 | L/R_Wing_Lower, Spine_3: no AI target (scored neutral, 1.0)
+note: Head_0 appears twice in LockOnTarget.Works (two GeneralPoints), so the stickiness timer can restart on the same joint

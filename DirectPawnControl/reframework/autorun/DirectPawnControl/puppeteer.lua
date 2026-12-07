@@ -19,6 +19,282 @@ local pawn_do_jump, pawn_set_fighter_guard = S.pawn_do_jump, S.pawn_set_fighter_
 -- ----------------------------------------------------------------------------
 -- Mode 2 & Mode 3: Direct ActionSelector & Locomotion Puppeteer
 -- ----------------------------------------------------------------------------
+-- 0.9.179-dev46: a possessed pawn pays stamina for sprinting like the Arisen (switch pawn_sprint_stamina).
+-- HumanStaminaController.consumeStamina (0x5597640) picks the CommonConsumeList entry for getActionTypeForConsumeStamina
+-- and, when that entry is IsPlayerOnly, charges only if Character.isKindOf(1): sprint's entries are player-only, so
+-- pawns sprint free. While DPC drives a sprint we charge the same entry the same way:
+-- StaminaManager.add(calcConsumeStaminaValue(entry) * dt, false). Entries the game charges itself are left alone.
+-- Out of stamina, sprint waits until stamina is back to the game's RateEndRunningOutOfStamina of the most.
+-- Returns false when the pawn may not sprint.
+local sprint_list, sprint_rate = nil, 0.3
+local sprint_last, sprint_tired, sprint_frame = {}, {}, {}
+-- 0.9.179-dev47: native controls drive the sprint through the game's own input, so the puppeteer's sprint code never
+-- runs there. Charge every frame for each pawn a player controls (R.players), whatever drives it; the puppeteer's
+-- own call in the same frame is a no-op (frame guard) and only adds the empty-stamina stop.
+R.stam_frame = 0
+-- 0.9.179-dev51..57: a played pawn's sprint-jump is the Arisen's flying leap (switch pawn_dash_jump).
+-- HumanCommonActionSelector.getJumpAction (0xe072d0) gives the dash jump (the leap, stamina cost 3000) for speed type
+-- Dash. PlayerInputProcessorDetail.getSpeedType (0x372f30) answers Dash when the processor's
+-- Param.IsEnableDashAction (+0x88) is set; Parameter.updateEnableDashAction (0x3a6eb0, at the start of every
+-- PlayerInputProcessor.update) sets it once a timer (+0x80) reaches HumanActionParameter.SecEnableDashAction (+0x188)
+-- while the character sprints. dev51-56 set the processor's DashSwitch (also +0x88, a different object): wrong field.
+-- Live (dev56 recorders): the pawn sprints for real (move state Dash, IsDash on, Human.get_IsEnableDashAction true),
+-- his processor's Param points at him and he is on the ground, yet the timer never moved; DPC runs his processor
+-- from the Arisen's Player.update, a different moment of the frame. So DPC times his sprint itself (move state Dash,
+-- per-frame pass) and, right after the game's step, sets IsEnableDashAction once he has sprinted SecEnableDashAction.
+R.dj = {}                -- Param address (the played pawn's processor) -> chara address, this frame
+R.dj_stat = { set = 0, thr = nil }
+local dj_since = {}       -- chara address -> os.clock when his current sprint began
+local function addr_of(o)
+    local ok, a = pcall(function() return o and o:get_address() end)
+    return ok and a or nil
+end
+function R.dj_note(ch, hu, ca)
+    local pip
+    if S.native and S.native.pip and not S.native.failed and addr_of(state.pawn_chara) == ca then pip = S.native.pip end
+    if not pip and R.s2 and R.s2.active and R.s2.pip and addr_of(R.s2.chara) == ca then pip = R.s2.pip end
+    local sprinting = tonumber(field(hu, "MoveStateInternal")) == 4
+    if sprinting then dj_since[ca] = dj_since[ca] or os.clock() else dj_since[ca] = nil end
+    local pa = addr_of(pip and field(pip, "Param"))
+    if pa then R.dj[pa] = ca end
+end
+local function dj_threshold()
+    if R.dj_stat.thr then return R.dj_stat.thr end
+    local cm = sdk.get_managed_singleton("app.CharacterManager")
+    local hp = call(cm, "get_HumanActionParam")
+    local t = tonumber(field(hp, "SecEnableDashAction"))
+    if t then R.dj_stat.thr = t end
+    return t or 1.0
+end
+do
+    local okm, m = pcall(function()
+        return sdk.find_type_definition("app.PlayerInputProcessorDetail.Parameter"):get_method("updateEnableDashAction")
+    end)
+    if okm and m then
+        sdk.hook(m, function(args)
+            R.dj_stat.calls = (R.dj_stat.calls or 0) + 1 -- the game's step ran (any processor)
+            if next(R.dj) == nil then return end
+            local ca = R.dj[sdk.to_int64(args[2])]
+            if ca then R.dj_stat.mine = (R.dj_stat.mine or 0) + 1 end
+            if ca then
+                local st = thread.get_hook_storage()
+                st.dj_param, st.dj_ca = args[2], ca
+            end
+        end, function(retval)
+            local st = thread.get_hook_storage()
+            local pa = st and st.dj_param
+            if not pa then return retval end
+            st.dj_param = nil
+            if cfg.pawn_dash_jump == false then return retval end
+            local since = dj_since[st.dj_ca]
+            local thr = dj_threshold()
+            if since and os.clock() - since >= thr then
+                local prm = sdk.to_managed_object(pa)
+                if prm and not field(prm, "<IsEnableDashAction>k__BackingField") then
+                    set_field(prm, "<IsEnableDashAction>k__BackingField", true)
+                    set_field(prm, "SecEnableDashAction", thr)
+                    R.dj_stat.set = R.dj_stat.set + 1
+                end
+            end
+            return retval
+        end)
+    end
+end
+-- dev50 (read-only recorder): which motion stamina costs a played pawn's actions carry (Character.StaminaTrack /
+-- UpperStaminaTrack: ID = one-time cost, RangeID = continuous; the Arisen's jump uses ID 1, his flying leap 3000).
+-- R.stam_track.seen["StaminaTrack id/range"] = frames; .log = last 40 changes with the stamina at that moment.
+R.stam_track = { seen = {}, log = {} }
+local stam_track_last = {}
+function R.stam_track_rec(ch)
+    for _, f in ipairs({ "StaminaTrack", "UpperStaminaTrack" }) do
+        local t = field(ch, f)
+        if t then
+            local okw, w = pcall(t.read_float, t, 0x1c)
+            local id, rid = field(t, "ID"), field(t, "RangeID")
+            local key = (okw and w and w > 0) and string.format("%s %s/%s", f, tostring(id), tostring(rid)) or nil
+            if key then R.stam_track.seen[key] = (R.stam_track.seen[key] or 0) + 1 end
+            if key ~= stam_track_last[f] then
+                stam_track_last[f] = key
+                if key then
+                    local sm = call(ch, "get_StaminaManager")
+                    local log = R.stam_track.log
+                    log[#log + 1] = string.format("%.2f %s st=%.1f", os.clock(), key, tonumber(call(sm, "get_RemainingAmount")) or -1)
+                    if #log > 40 then table.remove(log, 1) end
+                end
+            end
+        end
+    end
+end
+-- 0.9.179-dev48/dev49: every stamina change goes StaminaManager.add -> HumanStaminaController.convertStaminaAddValue
+-- (0x517550, equipment weight, abilities), which then calls the controller's ConvertStaminaAddValueHandler (+0x40).
+-- For a pawn that handler is app.Pawn.convertStaminaAddValue (0x492b0a0): it turns most costs into 0 (an AI pawn
+-- never pays for sprint, jump or skills; refills pass scaled). The Arisen's handler is empty (read live). For a pawn
+-- a player controls, the hook passes the value through unchanged, as if his handler were empty like the Arisen's.
+-- The pawn is identified by the handler's owner (an app.Pawn object, not a component on the GameObject: dev48 looked
+-- for a component and found none). Switch pawn_stamina_as_arisen. Without it dev46/dev47's sprint charge was
+-- cancelled too.
+R.stam_pawn = {}          -- app.Pawn address (the handler's owner) -> true, for played characters (this frame)
+local stam_pawn_addr = {} -- chara address -> app.Pawn address (only found ones are kept)
+local function pawn_obj_addr(hu, ca)
+    local a = stam_pawn_addr[ca]
+    if a == nil then
+        local sc = call(hu, "get_HumanStaminaCtrl")
+        local h = field(sc, "ConvertStaminaAddValueHandler")
+        local t = h and call(h, "get_Target")
+        local okp, pa = pcall(function() return t and t:get_address() end)
+        if okp and pa and pa ~= 0 then stam_pawn_addr[ca] = pa; a = pa end
+    end
+    return a
+end
+re.on_pre_application_entry("UpdateBehavior", function()
+    R.stam_frame = R.stam_frame + 1
+    for k in pairs(R.stam_pawn) do R.stam_pawn[k] = nil end
+    for k in pairs(R.dj) do R.dj[k] = nil end
+    local charge, rules = cfg.pawn_sprint_stamina ~= false, cfg.pawn_stamina_as_arisen ~= false
+    if not state.active then
+        if next(stam_pawn_addr) ~= nil then stam_pawn_addr = {} end -- characters can change while nobody is played
+        for k in pairs(dj_since) do dj_since[k] = nil end
+        return
+    end
+    local okp, pl = pcall(R.players)
+    if not okp or not pl then return end
+    R.hud_wake(pl) -- dev73
+    if not (charge or rules or cfg.pawn_dash_jump ~= false) then return end
+    local ar = state.arisen_chara
+    local oka, ara = pcall(function() return ar and ar:get_address() end)
+    for _, ch in pairs(pl) do
+        local okc, ca = pcall(function() return ch:get_address() end)
+        if okc and ca and ca ~= (oka and ara or nil) then
+            local hu = call(ch, "get_Human")
+            if hu then
+                if rules then
+                    local pa = pawn_obj_addr(hu, ca)
+                    if pa then R.stam_pawn[pa] = true end
+                end
+                if charge then R.sprint_cost(ch, hu) end
+                if R.stam_track_rec then R.stam_track_rec(ch) end
+                if cfg.pawn_dash_jump ~= false then R.dj_note(ch, hu, ca) end
+            end
+        end
+    end
+end)
+do
+    local okm, m = pcall(function() return sdk.find_type_definition("app.Pawn"):get_method("convertStaminaAddValue(System.Single)") end)
+    R.stam_conv = { n = 0, installed = false }
+    if okm and m then
+        R.stam_conv.installed = true
+        sdk.hook(m, function(args)
+            if next(R.stam_pawn) == nil then return end
+            if R.stam_pawn[sdk.to_int64(args[2])] then
+                local st = thread.get_hook_storage()
+                st.dpc_pass, st.dpc_v = true, sdk.to_float(args[3])
+            end
+        end, function(retval)
+            local st = thread.get_hook_storage()
+            if not (st and st.dpc_pass) then return retval end
+            st.dpc_pass = nil
+            R.stam_conv.n = R.stam_conv.n + 1
+            R.stam_conv.last = { st.dpc_v, sdk.to_float(retval) }
+            return sdk.float_to_ptr(st.dpc_v)
+        end)
+    end
+end
+local function sprint_entries()
+    if sprint_list then return sprint_list end
+    sprint_list = {}
+    local cm = sdk.get_managed_singleton("app.CharacterManager")
+    local p = call(cm, "get_StaminaParam")
+    local arr = field(p, "CommonConsumeList")
+    sprint_rate = tonumber(field(p, "RateEndRunningOutOfStamina")) or 0.3
+    local n = tonumber(call(arr, "get_Length")) or 0
+    for i = 0, n - 1 do
+        local e = call(arr, "Get", i)
+        if e and field(e, "IsPlayerOnly") then sprint_list[#sprint_list + 1] = e end
+    end
+    return sprint_list
+end
+-- 0.9.179-dev73 (switch hud_wake_any_player): reported: the HUD disappears when the Arisen's player has not moved anything, even when that is player 2. GuiManager.updateHideHudTimer (0x50a880) restarts HudHideTimer only
+-- when PlChara (the Arisen) changes HP or his own <Input> has a stick past a dead zone or a button held; a played
+-- pawn's input never counts, so the HUD fades while its player is busy. Every frame a played character other than
+-- the Arisen has a stick past 0.1 or a button held, the timer is restarted the way the game does it (_ElapsedFrame
+-- and _Ratio 0, _IsFinish false). Fields only: no hook on the GUI update.
+
+function R.hud_wake(pl)
+    if cfg.hud_wake_any_player == false or not pl then return end
+    local ara
+    pcall(function()
+        local ar = state.arisen_chara
+        if not ar then
+            local cm = sdk.get_managed_singleton("app.CharacterManager") -- guarded: no per-frame exception while loading
+            ar = cm and cm:call("get_ManualPlayer")
+        end
+        ara = ar and ar:get_address()
+    end)
+    local awake = false
+    for _, ch in pairs(pl) do
+        local ok, ca = pcall(function() return ch:get_address() end)
+        if ok and ca and ca ~= ara then
+            pcall(function()
+                local inp = ch:get_field("<Input>k__BackingField") or ch:call("get_Input")
+                if not inp then return end
+                local l = inp:get_field("_AxisL")
+                local r = inp:get_field("<AxisR>k__BackingField")
+                local b = inp:get_field("ButtonOnFlags") or 0
+                local function big(v) return v and ((v.x or 0) ^ 2 + (v.y or 0) ^ 2) > 0.01 end
+                if big(l) or big(r) or (type(b) == "number" and b ~= 0) then awake = true end
+            end)
+        end
+        if awake then break end
+    end
+    if not awake then return end
+    local gm = sdk.get_managed_singleton("app.GuiManager")
+    local t = gm and gm:get_field("HudHideTimer")
+    if not t then return end
+    pcall(function()
+        t:set_field("_ElapsedFrame", 0.0)
+        t:set_field("_Ratio", 0.0)
+        t:set_field("_IsFinish", false)
+    end)
+    R.hud_wake_n = (R.hud_wake_n or 0) + 1
+end
+
+function R.sprint_cost(chara, human)
+    if cfg.pawn_sprint_stamina == false or not chara or not human then return true end
+    local key = chara:get_address()
+    local sm = call(chara, "get_StaminaManager")
+    local v = tonumber(call(sm, "get_RemainingAmount"))
+    local mx = tonumber(call(sm, "get_MaxValue")) or 0
+    if v then
+        if v <= 0 then sprint_tired[key] = true
+        elseif sprint_tired[key] and mx > 0 and v >= mx * sprint_rate then sprint_tired[key] = nil end
+    end
+    if sprint_frame[key] == R.stam_frame then return not sprint_tired[key] end -- once a frame per pawn
+    sprint_frame[key] = R.stam_frame
+    local now = os.clock()
+    local last = sprint_last[key]
+    if sprint_tired[key] then sprint_last[key] = nil; return false end
+    sprint_last[key] = now
+    if not last then return true end
+    local dt = now - last
+    if dt <= 0 or dt > 0.1 then return true end
+    local sc = call(human, "get_HumanStaminaCtrl")
+    if not sc or call(sc, "isInfinityDashTownArea") then return true end
+    local t = call(sc, "getActionTypeForConsumeStamina")
+    if t == nil then return true end
+    local sub = call(sc, "getConsumeStaminaSubActionType")
+    local pick
+    for _, e in ipairs(sprint_entries()) do
+        if field(e, "ActionType") == t and (sub == nil or field(e, "SubActionType") == sub) then pick = e; break end
+    end
+    R.sprint_seen = { t = t, sub = sub, charged = pick ~= nil }
+    if not pick then return true end
+    local c = tonumber(call(sc, "calcConsumeStaminaValue(app.HumanStaminaParameter.ConsumeData)", pick))
+    -- dev50: the game's costs are per 60 fps frame (consumeStamina multiplies by the character's frame delta,
+    -- 1.0 at 60 fps), not per second: live, the Arisen's sprint took ~0.25 a frame at ~144 fps, dev47's charge 0.0055.
+    if c and c ~= 0 and sm then call(sm, "add(System.Single, System.Boolean)", c * dt * 60.0, false) end
+    return true
+end
+
 local function update_puppeteer_controls(is_first_frame)
     local live_input = state.arisen_input
     local pawn_chara = state.pawn_chara
@@ -80,13 +356,23 @@ local function update_puppeteer_controls(is_first_frame)
     -- same way (cfg.coop_any_p1_route = "pad") instead of the Arisen's game input ("game", default)
     if (coop.active or (R.cp_p1_pad and R.cp_p1_pad())) and coop.pad_input then
         local okc, c_on, c_ax, c_ay, c_mag = pcall(coop.pad_input)
+        if okc and R.kbp1 and R.kbp1.on then
+            -- 0.9.179-dev34: player 1's keyboard and mouse buttons (taken off the Arisen, coop.lua) next to his controller,
+            -- and WASD when his stick is idle
+            local okk, kb = pcall(R.kbp1_flags)
+            if okk and kb then c_on = c_on | kb end
+            if (c_mag or 0.0) < 0.2 then
+                local kx, ky, km = R.wasd()
+                if km > 0 then c_ax, c_ay, c_mag = kx, ky, km end
+            end
+        end
         if okc then
             on_flags = c_on
             trg_flags = c_on & ~coop.prev_on
             rel_flags = coop.prev_on & ~c_on
             coop.prev_on = c_on
             ax, ay, mag = c_ax, c_ay, c_mag
-            if R.view_turn then ax, ay = R.view_rot(state.pawn_chara, ax, ay) end -- 1.3
+            if R.view_turn then ax, ay = R.view_rot(state.pawn_chara, ax, ay, brain.pawn_native) end -- 1.3
             state.last_stick_mag = mag
         else
             coop.err = "pad: " .. tostring(c_on)
@@ -103,6 +389,22 @@ local function update_puppeteer_controls(is_first_frame)
         else
             if rb.on then rel_flags = rel_flags | rb.f; on_flags = on_flags & ~rb.f end
             R.rbf = nil
+        end
+    end
+    -- dev138 (stagger_lab: player 1's pawn on the game route - both on pawns, or player 2 on the Arisen - fired skill 2
+    -- when L1 + Triangle + Circle came with Circle 40 / 80 ms late; player 2's pad route, which holds a lone chord
+    -- button back, fired skill 5). These flags come from the Arisen's game input, where the game's pad assignment sets
+    -- Skill2 the frame Triangle goes down. Same hold as the pad route and the game's own (dev137): with a skill in
+    -- slot 5 or 6, a one-button skill waits for its button to be let go (then fires) or the game's hold time, and a
+    -- two-button skill that comes in the meantime takes its place.
+    if not (coop.active or (R.cp_p1_pad and R.cp_p1_pad())) and R.skill_hold_filter then
+        local okh, f_on = pcall(R.skill_hold_filter, R.p1_skill_hold, on_flags, state.pawn_skills)
+        if okh and f_on then
+            local prev = R.p1_skill_hold.prev_on or 0
+            on_flags = f_on
+            trg_flags = (trg_flags & ~R.p1_skill_hold.mask) | (f_on & ~prev & R.p1_skill_hold.mask)
+            rel_flags = (rel_flags & ~R.p1_skill_hold.mask) | (prev & ~f_on & R.p1_skill_hold.mask)
+            R.p1_skill_hold.prev_on = f_on
         end
     end
     state.last_on_flags = on_flags
@@ -308,6 +610,8 @@ local function update_puppeteer_controls(is_first_frame)
             -- 0.9.177: a dead person who can be revived with a Wakestone, for player 1 only (R.rev_npc_press)
             R.int_rev = (cfg.pawn_revive_npc ~= false and not best and R.int_rev_best) or nil
             R.int_obj, R.int_name, R.int_dead, R.int_dist = best, bn, bdead, bd
+            R.int_go = best and R.int_scan_go or nil
+            R.int_pno = best and R.int_scan_pno or 0
             R.int_pos = bpos
             R.int_item = bn ~= nil and bn:find("^gm82_000") ~= nil
             -- v0.9.63 wake a sleeping companion. Requested: a possessed pawn can wake a sleeping pawn or the Arisen. A party member or the Arisen within range with the Sleep status (flag 4) takes the prompt.
@@ -423,7 +727,7 @@ local function update_puppeteer_controls(is_first_frame)
                 R.loot_window_open() -- 0.9.174: hand what this gives to the Arisen, if that option is on
                 local pt = sdk.create_instance("app.InteractManager.InteractPoint"):add_ref()
                 pt:set_field("Object", obj)
-                pt:set_field("PointNo", 0) -- 0.9.177: 0.9.176-dev5 put the lean lab's `sp.pno` here by mistake (nil global: every pick-up failed)
+                pt:set_field("PointNo", R.int_pno or 0) -- dev99: the loot point still to take. 0.9.177: 0.9.176-dev5 put the lean lab's `sp.pno` here by mistake (nil global: every pick-up failed)
                 im:call("addActiveInteract(app.Character, app.InteractManager.InteractPoint)", state.pawn_chara, pt)
                 im:call("executeInteract(app.Character)", state.pawn_chara)
                 if R.int_item then
@@ -453,6 +757,7 @@ local function update_puppeteer_controls(is_first_frame)
     R.ai_watch() -- v0.9.88 a possessed pawn does not run off on an order
     R.item_tick() -- v0.9.77 the game's quick-use item shortcut, for the pawn being played
     R.aim_tick() -- v0.9.29 bow aim camera for the possessed Archer
+    if R.spell_rings_tick then R.spell_rings_tick() end -- 0.9.179-dev3 lock-on rings for a played Mage / Sorcerer
     R.gyro_tick() -- v0.9.39 co-op: player 2's controller must not gyro-aim the Arisen
 
     -- v0.9.24 interact helper. Looting, gathering, chests and talking belong to the Arisen even while a pawn is
@@ -531,6 +836,9 @@ local function update_puppeteer_controls(is_first_frame)
     end
 
     local is_dash = state.is_sprinting and not is_strafe
+    if is_dash and mag > 0.12 and not R.sprint_cost(pawn_chara, pawn_human) then
+        is_dash = false; state.is_sprinting = false
+    end
     local speed_type = SPEED_IDLE
     if mag > 0.12 then
         if is_dash then

@@ -183,12 +183,18 @@ R.p1_pick = function(devs, joiner)
         end
         return R.kb_dev
     end
+    -- dev121 (reported: player 2 joined with L3 + R3 while player 1 had last touched the mouse; player 1 got the
+    -- keyboard only, and his own controller, left unclaimed, was taken as player 3 the moment he moved its stick): player 1 always keeps the keyboard and mouse (R.kbp1), so his slot gets the most recently used OTHER
+    -- controller whenever there is one, even if the keyboard was used after it; the keyboard alone only when no other
+    -- controller has been used.
+
+
     local sn = t.snap or { kb_t = t.kb_t or -1e9, act = t.act or {} }
-    local best, bt = nil, sn.kb_t or -1e9
+    local best, bt = nil, -1e9
     for _, d in ipairs(devs) do
         local a = d:get_address()
         if a ~= joiner and not (R.np_claimed and R.np_claimed(a)) then
-            local at = sn.act[a]
+            local at = sn.act[a] or (t.act or {})[a]
             if at and at > bt then best, bt = d, at end
         end
     end
@@ -746,8 +752,11 @@ R.tp_join_tick = function()
             t.jhold[a] = t.jhold[a] or now
             -- dev50: a short hold joins; but the controller the Arisen was just being played on needs the old 1.5 s,
             -- so a solo player's own L3 + R3 (sprint + camera) doesn't start co-op by accident
-            local own = t.snap and t.snap.active == a and t.snap.hid == 0 -- the game's own controller for the Arisen
-            if now - t.jhold[a] >= (own and 1.5 or (cfg.coop_join_hold_s or 0.6)) then -- dev50: was 1.5 s
+            -- dev122: the same short hold on every controller. dev50 asked 1.5 s of the controller the
+            -- Arisen was being played on (against a solo player's own L3 + R3), but menu presses on player 2's
+            -- controller make it the game's active one, and then his join took 1.5 s.
+
+            if now - t.jhold[a] >= (cfg.coop_join_hold_s or 0.6) then
                 t.jhold[a] = nil
                 -- dev46: player 1 keeps what the Arisen was being played on (keyboard and mouse, or a controller)
                 local other = R.p1_pick(devs, a)
@@ -830,6 +839,13 @@ local function poll_pad()
         if tpv then
             S.pad_buttons = tpv.b or 0
             S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = tpv.lx, tpv.ly, tpv.rx, tpv.ry
+        else
+            -- dev122 (reported: player 2's character kept running after the stick was let go): while R.tp_tick waits (player 2's controller
+            -- dropped out and is being found again under its new address, which one controller did 7 times in a day, or
+            -- the join's buttons are still held) nothing was written here, so player 2's last stick and buttons stayed
+            -- in the pad globals and his character kept running. "Nothing" now really is nothing.
+
+            S.pad_buttons, S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = 0, 0.0, 0.0, 0.0, 0.0
         end
     end
     local ok, pad = false, nil
@@ -968,7 +984,10 @@ local function read_safe_move_stick(live_input)
 
     -- Primitive float fallback from app.UserInput (get_AxisMagnitudeL & get_AngleRadL return System.Single!)
     -- (skipped while the v0.8 brain writes its own stick into this same CharacterInput)
-    if mag < 0.08 and live_input and not (brain.on or brain.was_on_last) then
+    -- 0.9.179-dev6: nor while player 1 (keyboard and mouse only) plays this pawn and someone's controller is pushed:
+    -- the game's input then carries that controller's stick
+    local foreign = R.p1_on_main and R.p1_on_main() and R.p1_kb_only() and R.pads_pushed()
+    if mag < 0.08 and live_input and not (brain.on or brain.was_on_last) and not foreign then
         local umag = call(live_input, "get_AxisMagnitudeL")
         local uang = call(live_input, "get_AngleRadL")
         if type(umag) == "number" and umag > 0.08 and type(uang) == "number" then

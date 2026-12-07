@@ -187,9 +187,22 @@ local cfg = {
     arisen_brain_los_angle = 50.0,       -- flank angle off the direct line to the target (deg)
     arisen_brain_los_swap = 2.5,         -- still blocked after this long -> try the other side (s)
     arisen_brain_telemetry = true,  -- data/DPC_arisen_brain.json, twice a second
+    arisen_brain_fight_log = true,  -- 0.9.179-dev52: each fight's brain samples -> data/DPC_arisen_brain_fight.json when the battle ends
+    arisen_brain_body_size = true,  -- 0.9.179-dev54: range and facing rules account for a big target's body (griffins, cyclopes)
+    arisen_brain_parts = true,      -- 0.9.179-dev55: on a big monster the brain aims at its nearest lock-on point (head, wing...), not the centre
+    arisen_brain_pawn_parts = true, -- 0.9.179-dev58: the brain aims at the body part the AI pawns are attacking (their game scoring), nearest part otherwise
+    arisen_brain_part_score = true, -- 0.9.179-dev59: the brain scores body parts for his own skills (weakness, reach, distance, stickiness, the pawns' choice)
+    arisen_brain_wing_fire = true, -- 0.9.179-dev60: against a flying monster weak to fire (griffin), the brain sets its wings alight first when he has a fire attack
+    arisen_brain_skill_clear = true, -- 0.9.179-dev64: a caster's skill waits until his plain bolt has been cast (the game drops presses during it)
+    arisen_brain_ground_body = true, -- 0.9.179-dev65/66: ground spells (Salamander, Meteoron, Vortex Rage) lock onto the monster's body, not the scored part
+    arisen_brain_cast_lock = true, -- 0.9.179-dev66: the brain's lock-on stays on the target while a spell is cast (channelled Flagration follows it)
+    arisen_brain_skill_retry = true, -- 0.9.179-dev68: a caster's spell press that starts no chant is pressed again (twice at most)
+    arisen_brain_skill_fit = true, -- 0.9.179-dev69: skip spells that can't land (Flagration out of reach, Salamander at a flier in the air)
+    arisen_brain_spell_approach = true, -- 0.9.179-dev71: walk in to a short-reach spell's range (Flagration 9 m, the pawn's own) before casting
     -- v0.9 couch co-op: player 2 drives a pawn with a controller while player 1 plays the Arisen on mouse+keyboard
     coop_pad_deadzone = 0.15,
     -- v0.9.170-dev3: joseau11's co-op additions (credit in the MODLOG), all off by default
+    crash_notes = false,              -- 0.9.179: crash notes for bug reports (crash_notes.lua), off by default until it has shown its worth
     coop_auto_resume = true,          -- 0.9.178-dev10: on by default, and it puts every player back on their character (the tester). Co-op starts again by itself after cutscenes, Ferrystones, loading or a downed pawn
     coop_start_bring = false,         -- dev7: when co-op starts, player 2's pawn is brought next to the Arisen if it is more than 6 m away
     coop_p2_rumble = true,            -- player 2's controller rumbles (two controllers only). 0.9.172-dev18: on by default
@@ -312,7 +325,26 @@ local cfg = {
     pawn_revive_health = 0.5,         --   share of his current maximum health he comes back with
     pawn_wake = true,                 -- v0.9.63: Interact next to a sleeping companion or the Arisen wakes them
     pawn_aim_camera = true,           -- v0.9.29: possessed Archer gets the bow aim camera and turns with it
-    pawn_aim_reticle = true,          -- v0.9.30: and the bow reticle
+    pawn_aim_reticle = true,
+    native_sprint_latch = true,       -- 0.9.179-dev19: a tapped sprint (Sprint option "press once") keeps a played pawn sprinting while the stick is pushed, like the Arisen (R.dash_keep)
+    pawn_spell_retarget = true,       -- 0.9.179-dev18: a played Mage / Sorcerer can move the spell ring to another target while chanting (R.sr_rt)
+    arisen_stick_direct = true,       -- 0.9.179-dev20: the Arisen brain / player 2 on the Arisen writes the stick field directly (the game held back half-stick pushes; he walked along player 1's camera)
+    coop_spell_rings = true,          -- 0.9.179-dev31: co-op: a played caster's spell target ring while it chants, for every player the game's own rings don't follow (in their own view in split screen) (R.cs_draw)
+    coop_ring_arisen = false,         -- 0.9.179-dev32: the played Arisen also gets DPC's spell ring (off: the game draws his rings)
+    pawn_spell_turn = true,
+    pawn_chant_cut = true,            -- 0.9.179-dev42: end the chant's opening turn animation early (idle strafe) once he faces the camera, so he follows the camera (dev41's experiment switch was pawn_chant_strafe)
+    pawn_chant_turn = true,           -- 0.9.179-dev40: also through the chant, from the press (measured: his own processor aims the chant only ~1.1 s in). New name: dev39's pawn_spell_turn_chant (false) may sit in saved settings           -- 0.9.179-dev36: a possessed Mage / Sorcerer turns with the camera while his spell's flame runs, as the Arisen does
+    coop_hud_p1 = true,               -- 0.9.179-dev45: player 1's pane's HP / stamina gauge, order / item cross and minimap are player 1's pawn's while player 2 plays the Arisen
+    hud_wake_any_player = true, -- 0.9.179-dev73: any played character's input keeps the game's HUD from fading (it only watched the Arisen)
+    pawn_sprint_stamina = true,       -- 0.9.179-dev46: a possessed pawn pays stamina for sprinting like the Arisen (the game's sprint cost is player-only)
+    pawn_stamina_as_arisen = true,    -- 0.9.179-dev48: a played pawn's stamina costs go through the Arisen's rules, not the pawn filter that cancels them
+    pawn_dash_jump = true,            -- 0.9.179-dev51: a played pawn's sprint-jump is the Arisen's flying leap (with its stamina cost)
+    coop_palette_p1 = true,           -- 0.9.179-dev35: the game's skill palette shows player 1's pawn while player 2 plays the Arisen (it showed the Arisen's skills, lit by player 2's controller)
+    coop_kbm_p1 = true,               -- 0.9.179-dev34: keyboard and mouse buttons are player 1's while player 2 plays the Arisen with his controller (classic co-op); false = the game gives them to the Arisen
+    hud_redirect_p2_arisen = false,   -- 0.9.179-dev33: true = keep putting player 1's pawn on the game's skill palette while player 2 plays the Arisen (it flickered)
+    ar2_keep_input = true,            -- 0.9.179-dev29: player 2 on the Arisen (brain path): his input stays player 2's for the whole frame; player 1's buttons go back just before the game's next input update (R.ui_update_hook)
+    coop_split_p1_cam = true,         -- 0.9.179-dev28: classic co-op, player 2 on the Arisen, split screen: the main camera (player 1's view) stays on player 1's pawn and only player 1 turns it (R.p1_cam_on_pawn)
+    pawn_spell_rings = true,          -- 0.9.179-dev3: the game's lock-on rings while a played Mage / Sorcerer pawn casts (R.spell_rings_tick)          -- v0.9.30: and the bow reticle
     pawn_aim_point = true,            -- v0.9.34: on (the corrected write, verified by the tester in archer-aim-6)
     pawn_aim_ray = true,              -- v0.9.35: aim at what the camera's centre line hits (ray cast), like the Arisen
     pawn_aim_point_dist = 30.0,       -- m along the camera's view when the ray hits nothing (sky)
@@ -321,10 +353,30 @@ local cfg = {
     number_row_skills = false,        -- v0.9.23: keys 1-6 on the number row also fire the possessed pawn's skills
     quick_skills = true,              -- v0.9.14: Numpad 1-6 = the selected pawn (F6/F7 pawn) uses skill 1-6, while not possessing
     coop_kbm_glyphs = true,           -- v0.9.13: keep the HUD on keyboard/mouse prompts (player 1) while player 2 uses the pad
+    coop_aim_wheel = true,            -- 0.9.179-dev94: player 1's mouse wheel switches his target (up = right, down = left); Alt (or the middle button) held + wheel = parts
+    coop_aim_parts = true,            -- 0.9.179-dev88: hold R3 and push the right stick to move between a big monster's parts (head, wings, legs); R3 tap / long press as before
+    coop_spell_rings_shared = false,  -- 0.9.179-dev87: the big DPC spell rings on a shared screen too (off: the dots above the targets mark them; the rings are for split screen)
+    coop_shared_ar_target = true,     -- 0.9.179-dev86: shared-screen co-op, the Arisen played by player 2+: a played pawn's target (automatic from where he faces, flick / R3 to switch, DPC's ring)
+    coop_shared_target_aim = true,    -- 0.9.179-dev82: shared-screen co-op: played casters (pawns and the Arisen) aim their spells at their target, not along the shared camera
+    coop_shared_no_spell_aim = true,  -- 0.9.179-dev81: shared-screen co-op: the Arisen's spells do not switch the shared camera to the game's aim camera (it pulled in and lowered the view)
+    coop_glyphs_follow_p1 = true,     -- 0.9.179-dev76: player 1 with keyboard + controller: the HUD prompts turn to controller only for his own controller, never another player's
     coop_chord_skills = true,         -- v0.9.13: L1 + Square+Cross = skill 5, L1 + Triangle+Circle = skill 6 (0.9.20; was Cross+Circle)
     coop_chord_window = 0.16,         -- s: a chord's first face button waits this long for its partner
+    coop_chord_native = true,         -- 0.9.179-dev137: a lone chord button waits the game's own hold time (FrameCustomSkillHold, 0.1 s), not coop_chord_window
+    coop_chord_frames = true,         -- 0.9.179-dev141: that hold counted in game frames (as the game does), not 60ths of a second
     coop_auto_target = true,          -- v0.9.12: player 2's pawn locks the best enemy in front of it (skills and shots aim at it)
     coop_target_range = 15.0,         -- m
+    coop_flick_on_out = true,         -- 0.9.179-dev123: a full flick switches target as it reaches full, not when the stick comes back
+    coop_flick_cam_takeover = true,   -- 0.9.179-dev114: a flick held out past 0.35 s turns the camera (off: camera still until the stick is back)
+    coop_flick_cam_delay = 0.2,       -- 0.9.179-dev124: s a flick must be held before the camera takes the push over (was 0.35)
+    coop_flick_cam_ease = 0.6,        -- 0.9.179-dev114: s; that camera eases from still to the stick's speed (0 = at once)
+    coop_aim_wrap = false,            -- 0.9.179-dev119: a flick past the last enemy that way wraps round to the other side (dev113 had it on)
+    coop_aim_fade = 1.0,              -- 0.9.179-dev107: s; a player's dot fades out this slowly when his target goes (0 = at once)
+    coop_aim_hide_aiming = true,      -- 0.9.179-dev128: a player's dot fades while he holds aim (free aim)
+    coop_aim_aim_fade = 0.25,         -- 0.9.179-dev128: s; how fast that dot fades out and back in
+    coop_free_aim = true,             -- 0.9.179-dev129: while a bow user holds aim, DPC lets go of his target (aim follows his body)
+    coop_cycle_hold_shoulder = true,  -- 0.9.179-dev131: keep the shoulder button of the take-control combination held and click the stick again for the next character
+    coop_target_follow_game = true,   -- 0.9.179-dev104: with no DPC target, the game's own lock-on pick (animals, far harpies) gets the ring
     coop_target_game_ranges = true,   -- v0.9.140: range from the game's own lock-on table for the pawn's vocation and skills (read once, kept)
     coop_target_cone = 75.0,          -- half-angle in front of the pawn (deg); anything within 5 m counts from any side
     coop_target_thief = false,        -- also for a Thief (the Thief crash family ran in lock-on worker code)

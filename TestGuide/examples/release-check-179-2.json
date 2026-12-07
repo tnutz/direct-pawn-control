@@ -1,0 +1,97 @@
+{
+ "id": "release-check-179-2",
+ "title": "0.9.179 release check: walking first, then chants and spell rings (enemies only when you say so)",
+ "intro": "About 15 min. Two people, two controllers, a Mage or Sorcerer pawn. Walking needs no enemies; goblins appear only when you press End at step 5. The plan switches split screen itself and puts it back.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev31",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_release-check-179-2.json",
+  "show": [
+   "ver",
+   "split",
+   "who",
+   "cam",
+   "sticks",
+   "rings"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local S=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(S and S.version)",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return (S.active and 'SPLIT' or 'one view')..' | P2 angle fixes '..tostring(S.proc and S.proc.n)..' (on '..tostring(S.proc_on)..')'",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..')'",
+   "cam": "local ok,v=pcall(function() local cm=sdk.get_managed_singleton('app.CameraManager'); local mcc=cm:call('getMainCameraController',0); local go=mcc:call('get_TargetObject'); local p=_G.DPC_dbg.R.players(); local function is(c) return c and go and c:call('get_GameObject'):get_address()==go:get_address() end; if is(p[1]) then return 'player 1 view: on PLAYER 1' elseif is(p[2]) then return 'player 1 view: on PLAYER 2 (wrong in split)' end; return 'player 1 view: other' end); return ok and v or '-'",
+   "sticks": "local A=_G.DPC_API; if not (A and A.view_axes) then return '-' end; local a,b=A.view_axes(1),A.view_axes(2); return string.format('view input P1 rx %.1f | P2 rx %.1f', a and a.rx or 0, b and b.rx or 0)",
+   "rings": "local R=_G.DPC_dbg.R; local l=(R.cs and R.cs.last) or {}; local t={}; for _,e in ipairs(l) do t[#t+1]='player '..e.pn end; return 'DPC spell rings: '..(#t>0 and table.concat(t,', ') or 'none')..' | drawn '..tostring(R.cs and R.cs.n)..(R.cs and R.cs.err and (' ERR '..R.cs.err) or '')"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if REL_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then REL_SPLIT = S.cfg.enabled; S.cfg.enabled = true end end",
+   "text": "1/11 SETUP (about 15 min, two people, two controllers; no enemies needed yet). Reset scripts first: 'ver' must say 0.9.179-dev31 / split 0.2.1-dev2. Have a Mage or Sorcerer pawn in the party. The plan turns split screen ON now, OFF for one step later, and back to how you had it at the end. Start co-op: player 1 on the Arisen, player 2 on the Mage/Sorcerer pawn ('who'). End."
+  },
+  {
+   "wait": true,
+   "text": "2/11 WALKING, A (P1 Arisen, P2 pawn): player 2 walks at HALF stick in four directions, stopping between: he goes where pushed in HIS view and keeps facing that way when he stops? Each right stick turns only its own view ('sticks')? End."
+  },
+  {
+   "wait": true,
+   "text": "3/11 WALKING, B: player 1 takes a pawn (F7 then F6, or your usual way), player 2 takes the Arisen (L1 + left stick click). 'cam' must say player 1 view: on PLAYER 1. Player 2 half-stick walks the Arisen in four directions and stops: goes where pushed, no turning toward player 1's camera? Right sticks: each only its own view? End."
+  },
+  {
+   "wait": true,
+   "text": "4/11 WALKING, C: player 2 takes the Mage/Sorcerer pawn again (both on pawns). Player 2 half-stick walks: follows only player 2? 'cam' says PLAYER 1. End."
+  },
+  {
+   "wait": true,
+   "text": "5/11 ENEMIES NEXT: stand somewhere open. When you press End, three still, unkillable goblins appear about 10 m ahead of player 1. End when ready."
+  },
+  {
+   "wait": true,
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "6/11 CHANTS, C (both on pawns, player 2 on the Mage/Sorcerer): player 2 chants at a goblin. A ring in player 2's colour appears on his target in HIS view ('rings' says player 2)? While he chants, player 1 swings his camera and pushes his left stick: player 2's chant does not follow player 1? End."
+  },
+  {
+   "wait": true,
+   "text": "7/11 CHANTS, A: player 1 takes the Arisen back (player 2 stays on the Mage/Sorcerer). Player 2 chants: his ring in his view? Player 1 chants with the Arisen (if he has spells): the game's own rings for him, as always? End."
+  },
+  {
+   "wait": true,
+   "text": "8/11 CHANTS, B: player 1 takes a pawn, player 2 takes the Arisen. If the Arisen has spells, player 2 chants: a ring in player 2's view ('rings' says player 2), chant follows only player 2? Player 1 attacks and uses skills on his pawn: all work, and player 2's buttons never make player 1's pawn act? End."
+  },
+  {
+   "wait": true,
+   "text": "9/11 KEYBOARD: end co-op, start it from the keyboard (Ctrl+F6) with player 1 on keyboard and mouse only, player 2 touches his controller. Player 1 takes a pawn, player 2 the Arisen. Player 1 uses skills from the keyboard (they must work: dev22 broke this) while player 2 fights; player 1's movement keys never turn the Arisen? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "local S=_G.DPC_SplitScreen; if S and not REL_SHARED then REL_SHARED = true; S.cfg.enabled = false end",
+   "text": "10/11 SHARED SCREEN (the plan turned split off): any arrangement. The one camera behaves as before; player 2's Mage/Sorcerer chants show his ring on the shared screen? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if not REL_DONE then REL_DONE = true; local S=_G.DPC_SplitScreen; if S and REL_SPLIT ~= nil then S.cfg.enabled = REL_SPLIT; S.save() end end",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "11/11 DONE: split screen is back to how you had it, goblins removed. Tell Claude which steps were not right (step number + what you saw). End."
+  }
+ ]
+}

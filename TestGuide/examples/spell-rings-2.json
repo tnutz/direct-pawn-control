@@ -1,0 +1,66 @@
+{
+ "id": "spell-rings-2",
+ "title": "Spell lock-on rings for a played Sorcerer: as now vs. with the Arisen's player link",
+ "intro": "About 4 min. Needs your Sorcerer pawn (High Flagration). Co-op off. The plan spawns three still goblins and removes them at the end; the experiment switch is not saved.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev8",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-rings-2.json",
+  "show": [
+   "ver",
+   "played",
+   "exp",
+   "gui"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "played": "local A=_G.DPC_API; local s=A.state(); local D=_G.DPC_dbg; return (s.played and ('pawn '..tostring(s.played.name or '?')) or 'Arisen')..', job '..tostring(D.state.pawn_job)",
+   "exp": "local D=_G.DPC_dbg; local s=D.R.sr; return string.format('experiment %s, PL writes %d, draw on %d, want %s', tostring(D.cfg.pawn_spell_rings_pl), s.pl_writes or 0, s.draw_on or 0, tostring(D.R.spell_rings_want and D.R.spell_rings_want()))",
+   "gui": "local g=_G.DPC_dbg.R.sr.gui; if not g then return 'no GUI' end; local ok,v=pcall(function() local go=g:call('get_GameObject'); return string.format('drawn %s, PL %s, lock-ons %s, show %s, type %s, act %s', tostring(go:call('get_DrawSelf')), g:get_field('PL') and 'set' or 'nil', tostring(g:get_field('LockOnNum')), tostring(g:get_field('IsReqDisp')), tostring(g:get_field('DispType')), tostring(g:get_field('PlActHash'))) end); return ok and v or 'read failed'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 10,
+     "angle": 0,
+     "still": true,
+     "tough": true
+    }
+   ],
+   "text": "1/4 SETUP: save first. Three goblins that stand still and can't die appear 10 m ahead. Take over your Sorcerer pawn (F7 to pick him, F6). Co-op off. End when you're on him."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "text": "2/4 AS IT IS NOW: lock on a goblin and cast High Flagration (and one other chanting spell). Rings on the goblin? (Expected: no.) End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_pl = true",
+   "text": "3/4 EXPERIMENT ON: same again, lock on a goblin and cast High Flagration a couple of times, switch targets once. Rings on the goblin now? Anything odd on screen (a reticle in the middle, a ring on the wrong thing)? End."
+  },
+  {
+   "wait": true,
+   "each_frame": "_G.DPC_dbg.cfg.pawn_spell_rings_pl = false",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "text": "4/4 Experiment off, goblins removed. Tell Claude what you saw in steps 2 and 3. End."
+  }
+ ]
+}

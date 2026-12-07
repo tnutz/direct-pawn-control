@@ -1,0 +1,43 @@
+{
+ "id": "spell-rings-1",
+ "title": "Lock-on rings while a played Mage or Sorcerer pawn casts",
+ "intro": "About 4 min. Needs a Mage or Sorcerer pawn in the party and enemies nearby. Co-op off. Save first.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev5",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_spell-rings-1.json",
+  "show": [
+   "ver",
+   "played",
+   "rings",
+   "gui"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "played": "local A=_G.DPC_API; local s=A.state(); local D=_G.DPC_dbg; return (s.played and ('pawn '..tostring(s.played.name or '?')) or 'Arisen')..', job '..tostring(D.state.pawn_job)",
+   "rings": "local R=_G.DPC_dbg.R; local s=R.sr; if not s then return 'no R.sr' end; return string.format('GUI %s, pointed at pawn %s, writes %d, game put Arisen back %d, errors %d%s', tostring(s.found), tostring(s.set), s.writes, s.back, s.err, s.last_err and (' ('..s.last_err..')') or '')",
+   "gui": "local R=_G.DPC_dbg.R; local g=R.sr and R.sr.gui; if not g then return '-' end; local ok,v=pcall(function() return string.format('lock-ons %s, markers %s, show %s, type %s', tostring(g:get_field('LockOnNum')), tostring(g:get_field('MarkerNum')), tostring(g:get_field('IsReqDisp')), tostring(g:get_field('DispType'))) end); return ok and v or 'read failed'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/4 Co-op off, near enemies. Take over the Mage or Sorcerer pawn. 'rings' should say GUI true, pointed at pawn true. End."
+  },
+  {
+   "wait": true,
+   "text": "2/4 Lock on to an enemy and cast an attack spell (one that chants). Do the rune rings show on the target like the Arisen's? Cast 2-3 different spells. End."
+  },
+  {
+   "wait": true,
+   "text": "3/4 Keep casting for ~20 s, moving between targets. Rings follow the target you lock? Anything odd on the HUD (a charge gauge, a second reticle)? End."
+  },
+  {
+   "wait": true,
+   "text": "4/4 Switch back to the Arisen. 'rings' pointed at pawn should go false, and the Arisen's own lock-on should look normal. End."
+  }
+ ]
+}

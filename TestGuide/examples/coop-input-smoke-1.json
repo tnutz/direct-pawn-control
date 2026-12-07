@@ -1,0 +1,57 @@
+{
+ "id": "coop-input-smoke-1",
+ "title": "Co-op input smoke: each player's stick, buttons, skills and chants reach only their own character (split screen, player 2 on the Arisen)",
+ "intro": "About 5 min. Run after ANY change to co-op input. Two people: player 1 on a pawn (a Mage or Sorcerer is best), player 2 on the Arisen with a controller. The plan turns split screen on and puts it back as you had it at the end.",
+ "requires": {
+  "DirectPawnControl": "0.9.179-dev26",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 4,
+  "out": "test_guide/result_coop-input-smoke-1.json",
+  "show": [
+   "ver",
+   "split",
+   "who",
+   "arisen"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; return A and A.dpc_version or 'no API'",
+   "split": "local S=_G.DPC_SplitScreen; if not S then return '-' end; return S.active and 'split' or 'one view'",
+   "who": "local R=_G.DPC_dbg.R; local c=R.cp; if not (c and c.on) then return 'co-op off' end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; return 'P1 '..n(c.char[1])..', P2 '..n(c.char[2])..' ('..c.mode..(c.ar2 and ', P2 on Arisen' or '')..')'",
+   "arisen": "local R=_G.DPC_dbg.R; local cm=sdk.get_managed_singleton('app.CharacterManager'); local ar=cm and cm:call('get_ManualPlayer'); if not ar then return '-' end; local inp=ar:call('get_Input'); local v=inp:get_field('_AxisL'); return string.format('stick %.2f,%.2f m%.2f btn 0x%X face %.0f move %.0f', v.x, v.y, inp:read_float(0xd8), inp:get_field('ButtonOnFlags') or 0, ar:call('get_TargetFrontAngleDeg'), ar:call('get_TargetMoveAngleDeg'))"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "each_frame": "if SMOKE_SPLIT == nil then local S=_G.DPC_SplitScreen; if S then SMOKE_SPLIT = S.cfg.enabled; S.cfg.enabled = true end end",
+   "text": "1/7 SETUP: this plan turns split screen ON now and puts it back as you had it at the end. Start co-op: player 1 on a pawn (Mage or Sorcerer if you have one), player 2 on the Arisen. 'who' should say P2 on Arisen. End. KNOWN OPEN (0.9.179-dev26): with player 2 on the Arisen in split screen, player 1's view follows the Arisen (as in the released 0.9.178); note anything else."
+  },
+  {
+   "wait": true,
+   "text": "2/7 PLAYER 1 ONLY (player 2 hands off): player 1 walks slowly and fast, attacks, uses two skills (hold L1 + a face button) and chants a spell. All work? The Arisen does nothing at all? End."
+  },
+  {
+   "wait": true,
+   "text": "3/7 PLAYER 2 ONLY (player 1 hands off): player 2 walks the Arisen at HALF stick in four directions, stopping between each. He goes where pushed and stays facing that way when he stops (does not turn back toward player 1's camera)? Then attacks, two skills, one chant. Player 1's pawn does nothing at all? End."
+  },
+  {
+   "wait": true,
+   "text": "4/7 PLAYER 2 CHANTS, PLAYER 1 MOVES: player 2 holds a chant on the Arisen. Meanwhile player 1 swings his camera and pushes his left stick. The Arisen's chant direction must NOT follow player 1 (it follows player 2's view and stick). End."
+  },
+  {
+   "wait": true,
+   "text": "5/7 PLAYER 1 CHANTS, PLAYER 2 MOVES: the same the other way round. Player 1's chant direction follows only player 1. End."
+  },
+  {
+   "wait": true,
+   "text": "6/7 BOTH AT ONCE: both players fight at the same time for 20 seconds (attacks, skills, chants). Anything firing on the wrong character, or a button that did nothing? Say which. End."
+  },
+  {
+   "wait": true,
+   "each_frame": "if SMOKE_SPLIT ~= nil then local S=_G.DPC_SplitScreen; if S then S.cfg.enabled = SMOKE_SPLIT end; SMOKE_SPLIT = nil end",
+   "text": "7/7 DONE: split screen is back as you had it. End co-op if you like. Tell Claude: which steps were not right."
+  }
+ ]
+}

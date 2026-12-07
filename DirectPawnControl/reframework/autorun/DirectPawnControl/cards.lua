@@ -26,7 +26,7 @@ R.palette_draw = function(s, pn, win, wx, wy, pivot_x)
                 if okg and gl then lbl = "[Num" .. n .. " / " .. tostring(gl) .. "]" end
                 local inner = lbl:match("/ ([^%]]+)%]") or (lbl:gsub("[%[%]]", ""))
                 local okp, pl = pcall(R.pad_label, "[" .. inner .. "]", R.dev_style(s.dev or (pn == 2 and R.tp.p2) or nil))
-                imgui.text_colored(string.format("   %s  %s", okp and tostring(pl) or ("[" .. inner .. "]"), skill_name(sid)), 0xFFFFFFFF)
+                imgui.text_colored(string.format("   %s  %s", okp and tostring(pl) or ("[" .. inner .. "]"), skill_name(sid, s.job)), 0xFFFFFFFF)
             end
         end
     end)
@@ -71,7 +71,7 @@ R.card_kb_grid = function(s, shift, held)
     if shift then
         items = { { "Shift1", "Skills" } }
         for n = 1, 6 do
-            if (sk[n] or 0) ~= 0 then items[#items + 1] = { "Skill" .. n, skill_name(sk[n]) } end
+            if (sk[n] or 0) ~= 0 then items[#items + 1] = { "Skill" .. n, skill_name(sk[n], s.job) } end
         end
     else
         items = { { "AttackS", "Light attack" }, { "AttackL", "Heavy attack" }, { "JobSpecialAction", VOCATION_ACTION_NAMES[s.job] or "Vocation" },
@@ -111,7 +111,7 @@ R.card_pad_grid = function(s, shift, held, glyph, btn)
         if shift then
             if mask == B.L1 then return "Skills", true end
             for n = 1, 6 do
-                if (sk[n] or 0) ~= 0 and bp[n] == mask then return skill_name(sk[n]), held("Skill" .. n) end
+                if (sk[n] or 0) ~= 0 and bp[n] == mask then return skill_name(sk[n], s.job), held("Skill" .. n) end
             end
             return "", false
         end
@@ -150,7 +150,7 @@ R.card_pad_grid = function(s, shift, held, glyph, btn)
         local n = (c == 1) and 5 or ((c == 3) and 6 or nil)
         if six and n and (sk[n] or 0) ~= 0 then
             local g = glyph(R.btn_text(bp[n] or 0) or "?") -- dev30: the row is the L1 chords; "L1+" left out to fit
-            imgui.text_colored(g .. " " .. R.card_short(skill_name(sk[n]), 14), (shift and held("Skill" .. n)) and 0xFF66DDFF or 0xFFAAAAAA)
+            imgui.text_colored(g .. " " .. R.card_short(skill_name(sk[n], s.job), 14), (shift and held("Skill" .. n)) and 0xFF66DDFF or 0xFFAAAAAA)
         else
             imgui.text(" ")
         end
@@ -231,7 +231,7 @@ R.card_draw = function(s, pn, win, wx, wy, pivot_x)
                     local live = (s.sk_now or 0) == sid
                     local press = shift and held("Skill" .. n)
                     local colr = live and 0xFF44FF44 or (press and 0xFF66DDFF or 0xFFFFFFFF)
-                    imgui.text_colored(string.format("%s %s  %s", (live or press) and ">" or " ", glyph(inner), skill_name(sid)), colr)
+                    imgui.text_colored(string.format("%s %s  %s", (live or press) and ">" or " ", glyph(inner), skill_name(sid, s.job)), colr)
                 end
             end
         end
@@ -252,7 +252,10 @@ R.card_draw = function(s, pn, win, wx, wy, pivot_x)
             if pm == 2 then imgui.text_colored(string.format("   %s  skills", glyph(R.btn_text(R.bind_mask("Shift1")) or "L1")), 0xFF909090) end
         end
         if s.int_label then
-            imgui.text_colored(string.format("  %s  %s", glyph(R.btn_text(R.bind_mask("Interact") or 0x80) or "Circle"), s.int_label), 0xFF66FFFF)
+            -- 0.9.179-dev139 (reported: the main pawn on keyboard and mouse showed a controller button to loot): on keyboard and
+            -- mouse the prompt shows his Interact key, not the pad's button
+            local ib = s.kb and ("[" .. (R.kb_key("Interact") or "F") .. "]") or glyph(R.btn_text(R.bind_mask("Interact") or 0x80) or "Circle")
+            imgui.text_colored(string.format("  %s  %s", ib, s.int_label), 0xFF66FFFF)
         end
         local it = s.items or {}
         local im = cfg.card_items or 1
@@ -461,6 +464,15 @@ R.c1_tick = function()
     R.c1view = v
     v.want_skills, v.dev = true, (R.cp_dev and R.cp_dev(1)) or (R.tp and R.tp.p1) -- dev18: his own controller (R.tp.p1 is the Arisen side's)
     v.kb = R.p1_on_kb and R.p1_on_kb() or false -- dev30: keyboard and mouse: the card shows his keys
+    -- 0.9.179-dev78 (reported: Ctrl lit player 1's palette, but it still showed controller buttons): player 1 with keyboard and a controller: his card follows the game's prompt mode, which since dev76/77
+    -- follows only his own devices (keyboard mode 1)
+
+    if not v.kb and cfg.coop_glyphs_follow_p1 ~= false then
+        pcall(function()
+            local mgr = sdk.get_managed_singleton("app.UserInputManager")
+            v.kb = mgr ~= nil and mgr:call("get_HIDInputMode") == 1
+        end)
+    end
     v.name = on_pawn and tostring(state.pawn_name) or "the Arisen"
     if on_pawn then v.flags = state.last_on_flags or 0
     else v.flags = state.arisen_input and field(state.arisen_input, "ButtonOnFlags") or 0 end

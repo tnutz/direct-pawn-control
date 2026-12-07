@@ -322,9 +322,12 @@ R.io_run = function(e)
         native.io_ran = R.io_frame
         coop_target_tick()
         R.dash_keep(state.pawn_input)
+        if R.p1_main_clamp then pcall(R.p1_main_clamp) end -- 0.9.179-dev6
         local ok, err = pcall(pip.call, pip, "update")
         native.frames = native.frames + 1
+        if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
         if R.aim_point then R.aim_point() end
+        if R.spell_turn then pcall(R.spell_turn) end -- dev36
         if not ok then
             native.errors = native.errors + 1
             if native.errors >= 5 then native.failed = true end
@@ -337,6 +340,7 @@ R.io_run = function(e)
         R.s2_pre(s)
         local ok, err = pcall(s.pip.call, s.pip, "update")
         s.frames = s.frames + 1
+        if R.free_face then pcall(R.free_face, s.chara) end -- dev133
         if not ok then
             s.errors = s.errors + 1
             s.err = tostring(err)
@@ -361,7 +365,7 @@ R.io_install = function()
 end
 pcall(R.io_install)
 
--- 0.9.177-dev25 (reported; normal attacks, Blink Strike to far targets). Read in
+-- 0.9.177-dev25 (reported: a played main pawn seemed to try to attack the Arisen's target; normal attacks turned away from goblins half the time, Blink Strike went to far targets). Read in
 -- DD2.exe 4.1: every enemy's lock-on entry (app.LockOnTargetWork: DirectionFromPlayer, DistanceSQFromPlayer,
 -- DistanceXZSQFromPlayer) is measured from LockOnTargetManager.calcPlayerPos, which reads CharacterManager.ManualPlayer
 -- (+0x160, the Arisen) and adds 1.3 m. A played pawn's lock-on ranks and range-checks its candidates with those, so
@@ -400,11 +404,10 @@ R.lop_post = function(retval)
 end
 R.lop_install = function()
     local hooked = 0
-    -- dev27: counted live, neither calcPlayerPos nor updateWorks is ever entered as a call (both are inlined);
-    -- LockOnTarget.lateUpdate (each enemy, every frame) and LockOnTargetManager.update (once a frame) are, and
-    -- LockOnTargetWork.update(vec3) under them. The swap covers those two.
-    for _, e in ipairs({ { "app.LockOnTargetManager", "calcPlayerPos" }, { "app.LockOnTarget", "updateWorks" },
-                         { "app.LockOnTarget", "lateUpdate" }, { "app.LockOnTargetManager", "update" } }) do
+    -- dev27: counted live, neither calcPlayerPos nor updateWorks is ever entered as a call (both are inlined, so
+    -- hooks on them never fire; 0.9.179 stopped hooking them); LockOnTarget.lateUpdate (each enemy, every frame) and
+    -- LockOnTargetManager.update (once a frame) are, and LockOnTargetWork.update(vec3) under them. The swap covers those two.
+    for _, e in ipairs({ { "app.LockOnTarget", "lateUpdate" }, { "app.LockOnTargetManager", "update" } }) do
         local td = sdk.find_type_definition(e[1])
         local m = td and td:get_method(e[2])
         if m then
