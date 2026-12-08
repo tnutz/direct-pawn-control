@@ -1,7 +1,8 @@
 # Direct Pawn Control: change log
 
-One line per change, newest first.
+One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.9.179 release (2026-12-06): live on Nexus, public source 722d3a3
 - 0.9.179-dev141 (2026-12-06): the skill hold is counted in game frames (skill lab verified)
 - 0.9.179-dev140 (2026-12-06): a late chord partner does nothing, as for the Arisen
 - 0.9.179-dev139 (2026-12-06): the loot prompt shows player 1's keyboard key

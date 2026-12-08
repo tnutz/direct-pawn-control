@@ -10,6 +10,8 @@ Source for three REFramework mods for Dragon's Dogma 2, with the research notes 
 | `CameraDistance/` | Camera Distance & Framing Studio: camera distance, over-the-shoulder framing, a tactical view, field of view, and co-op framing for Direct Pawn Control. |
 | `TestGuide/` | An on-screen test runner used to develop the other two: it shows a plan step by step, presses buttons through a virtual controller, records values and checks them. |
 
+**What changed in each release:** [CHANGES.md](CHANGES.md) (the same notes as the Nexus changelog, newest first).
+
 Each mod's `reframework` folder is what goes into the game folder. All three need [REFramework](https://github.com/praydog/REFramework).
 
 ## If you are here to learn how it works

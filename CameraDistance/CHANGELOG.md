@@ -1,6 +1,6 @@
 # Camera Distance & Framing Studio: change log
 
-One line per change, newest first.
+One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
 - 2.9.21-dev11 (2026-12-06): "pinned hard" judged against the distance asked
 - 2.9.21-dev10 (2026-12-06): the aim point gets out of trouble fast

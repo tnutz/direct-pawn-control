@@ -1,6 +1,6 @@
 # DPC Split Screen: change log
 
-One line per change, newest first.
+One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
 - 0.2.1-dev5 (2026-12-02): the Arisen played by player 2+: his chant effect faces that player's view
 - 0.2.1-dev4 (2026-12-01): the Arisen played by player 2+ aims his chant along that player's view
