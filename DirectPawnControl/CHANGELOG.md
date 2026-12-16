@@ -2,6 +2,7 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.9.181 (2026-12-15): the crash notes setting works, tidier files
 - **0.9.180 (2026-12-15): release**
 - 0.9.180-dev78 (2026-12-15): a high five with a player out of reach goes to the nearest pawn
 - 0.9.180-dev77 (2026-12-15): the orders of players 2+ on the Arisen light their own D-pad words, not player 1's
@@ -62,7 +63,7 @@ One line per change, newest first. What each release means for players is in the
 - 0.9.180-dev24 (2026-12-12): recorder for the quick second arrow (nothing changed in play yet)
 - 0.9.180-dev23 (2026-12-12): split sound: every player hears his own fight, however far apart
 - 0.9.180-dev22 (2026-12-12): player 2's spell ring no longer flashes on an enemy far out of her range
-- 0.9.180-dev21 (2026-12-12): battle revive, split boss bar, notes in player 1's view
+- 0.9.180-dev21 (2026-12-12): battle revive, split boss bar, notes in player 1's view (with screenshots)
 - **0.9.180-dev20 and 0.9.180 (2026-12-12): release checks by script; dodge, rumble and split sound redone**
 - 0.9.180-dev18 (2026-12-11): player 2's spell ring finds griffin parts with the Arisen far away
 - 0.9.180-dev17 (2026-12-11): a played caster's chant circle faces her camera; a played Archer's bow skills shake the camera; dodge parity for Thief / Fighter

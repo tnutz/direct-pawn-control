@@ -173,7 +173,7 @@ R.join_target = function()
         end
     end
     if state.active then
-        -- dev38
+        -- dev38 new co-op players get the Arisen or the next one free
         if state.arisen_chara and R.cr_ok and not R.cr_ok(state.arisen_chara) then
             local nx = R.np_free_pawn and R.np_free_pawn(state.pawn_idx, nil)
             if nx ~= nil and nx ~= state.pawn_idx then return nx end

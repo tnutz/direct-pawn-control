@@ -4,6 +4,13 @@ Player-facing release notes for Direct Pawn Control (and the Camera Distance and
 
 For one line on every change in between, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
+## 0.9.181 (2026-12-15)
+
+_The crash notes setting works, tidier files_
+
+- The "Crash notes for bug reports" setting works again: the file it needs was missing from the download. It is still off by default.
+- Tidier comments in the script files. Nothing else in how the mod plays has changed since 0.9.180.
+
 ## 0.9.180 (2026-12-15)
 
 _Played pawns get the moves the game kept for the Arisen (free spell aim, real grabs, dodge slow motion), a possessed caster's spell ring stays on a monster's parts, split screen feels much closer to solo for every player, and a fast-switching crash is fixed_

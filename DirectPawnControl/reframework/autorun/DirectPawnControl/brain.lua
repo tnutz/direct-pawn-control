@@ -600,7 +600,7 @@ end
 -- ----------------------------------------------------------------------------------------------------------------
 -- 0.9.180-dev: until now the AI Arisen used only the un-aimed versions of ranged skills, and did not guard or dodge in melee vocations.
 -- Both rebuilt from how the game drives a PAWN of the vocation (DD2.exe 4.2.0.0, dd2-modkit disasm):
---
+
 --
 -- Aim (switch arisen_brain_aimed). An Archer pawn's skill command (app.actinter.cmd.job02.CustomSkillStandardBase
 -- .updateImpl) calls AttackBase.updateTarget every frame, which calls CommandBase.setCharacterAimToTarget(chara,
@@ -615,7 +615,7 @@ end
 -- screen), and the main camera is not switched to the aim camera for him (R.brain_aim_cam_refuse, aim_binds.lua).
 -- Archer: aim, SkillN without the shift (the aimed form, as a player does it: hold aim, press the skill), hold aim
 -- until the skill has run, let go. Magick Archer: his aimed routine (brain.ma_tick, from a recorded demonstration,
----- 0.9.101) is used again; it had been switched off only because the aim followed the camera.
+-- 0.9.101) is used again; it had been switched off only because the aim followed the camera.
 --
 -- Guard / dodge (switch arisen_brain_defend). A pawn knows an attack is coming from its PawnTacticalAreaController:
 -- every update, updateEscapePosition -> getAttackAreaOwner(TacticalInfoFlags.All, AttackCheckFilter.All): the party's
@@ -632,7 +632,7 @@ end
 -- percentages once per attack, and answers with the same move through his own controls: Fighter holds the vocation
 -- action (Job01InputProcessor.hasGuardInput = JobSpecialAction held), Thief taps it with the stick away from the
 -- attacker (Swift Step), everyone else (and a Fighter against an unguardable attack) runs out of the area.
-
+-- ----------------------------------------------------------------------------------------------------------------
 brain.AIMED_JOB = { [2] = true } -- Archer; the Magick Archer has brain.ma_tick
 function brain.aimed_on() return cfg.arisen_brain_aimed ~= false end
 function brain.ma_aim_on() return cfg.arisen_brain_ma_aim == true or (cfg.arisen_brain_ma_aim == nil and brain.aimed_on()) end

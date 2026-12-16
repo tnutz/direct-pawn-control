@@ -1,5 +1,5 @@
 -- DPC Split Screen: one view per player for Direct Pawn Control's couch co-op (two to four players).
-----
+--
 -- Built on guitarguy1104's DD2CouchCoop (pre-alpha 1.0 build 12, shared with permission, 2026-11-19). From his findings:
 --   * Player 2's view is drawn by the scene's spare "UserEditCamera" GameObject, given a via.render.RenderOutput.
 --     Each view's RenderOutput gets a Region (via.Rect, 0..1 of the screen); each camera an AspectRatio to match.
@@ -13,14 +13,14 @@
 --     them.
 -- Not taken: his native DLL (Wwise listener routing, TAA settings, primary camera), the cloned camera rig (planned
 -- for a later build), the HUD copies and menu handling.
---
+
 --
 -- Found in game (2026-11-25): DLSS frame generation draws the extra views black and loses the graphics device when one
 -- is switched off and on; upscaling and dynamic resolution are fine. The split stays off while frame generation is
 -- on. 0.2: players 3 and 4 (three across, a 2 x 2 grid with a spare quarter, four across), DPC's bars and cards in
----- each player's own view (DPC 0.9.177-dev39, API set_view_list), the split kept through menus.
+-- each player's own view (DPC 0.9.177-dev39, API set_view_list), the split kept through menus.
 --
-
+-- Needs Direct Pawn Control 0.9.177-dev39 or later. Settings: Script Generated UI > DPC Split Screen.
 
 local VERSION = "0.2.2"
 local CFG_FILE = "DPC_SplitScreen.json"
@@ -4222,7 +4222,7 @@ S.keep.N = 32
 function S.keep.edge(v, k, now)
     local n = S.keep.N
     local step = math.max(1, math.floor(math.min(v.w, v.h) * 0.20 / n + 0.5))
-    local top = 125 * (0.4 + 0.6 * k) -- dev60 had 205
+    local top = 125 * (0.4 + 0.6 * k) -- dev60 had 205 (softer looked better)
         * (0.86 + 0.14 * math.sin(now * 1.6))
     local x, y, w, h = math.floor(v.x), math.floor(v.y), math.floor(v.w), math.floor(v.h)
     for i = 0, n - 1 do

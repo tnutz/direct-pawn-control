@@ -49,7 +49,7 @@
 --   its requirements are met and the Arisen has been in the world for 3 s; a "wait" step moves on after its
 --   "auto_secs" (default 3); a finished plan clears after 3 s. status.json also carries wall = os.time() and auto.
 --   Plans written for the bench should not need a person (no "wait" steps that need a real action).
-----
+--
 -- v2.6 (each step lasts until its objective is met, and can be ended by hand):
 --   expect items with "must": true make the step last until all of them pass (checked live 4x a second over the
 --       step's samples so far); the step then moves on 1.5 s later. "secs" is then only the hint shown on screen.
