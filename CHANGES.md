@@ -2,7 +2,7 @@
 
 Player-facing release notes for Direct Pawn Control (and the Camera Distance and Split Screen parts that ship with it), newest first. The same notes are on the [Nexus page](https://www.nexusmods.com/dragonsdogma2/mods/2690) under Logs > Changelogs.
 
-For the full development log, with the evidence behind every change, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
+For one line on every change in between, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
 ## 0.9.180 (2026-12-15)
 
@@ -226,4 +226,4 @@ _Aim-camera crash fix; hip shots keep their target; the Arisen gets his own lock
 - Archer pawn: arrows and skills shot from the hip (without holding aim) no longer turn away from the monster; they home in on what you look at, as the Arisen's do.
 - While you play a pawn, the Arisen now keeps a lock-on of his own for his fights, so his targeting and yours no longer interfere. New option "Give the Arisen his own lock-on while a pawn is played", on by default.
 
-Releases before 0.9.168 are described in the development log only.
+Releases before 0.9.168 are in that change log only.

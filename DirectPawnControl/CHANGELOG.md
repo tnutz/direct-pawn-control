@@ -2,6 +2,7 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- **0.9.180 (2026-12-15): release**
 - 0.9.180-dev78 (2026-12-15): a high five with a player out of reach goes to the nearest pawn
 - 0.9.180-dev77 (2026-12-15): the orders of players 2+ on the Arisen light their own D-pad words, not player 1's
 - 0.9.180-dev76 (2026-12-15): player 1's D-pad words light for his own orders while somebody else plays the Arisen

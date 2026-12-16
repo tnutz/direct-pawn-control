@@ -13,7 +13,6 @@
 --     them.
 -- Not taken: his native DLL (Wwise listener routing, TAA settings, primary camera), the cloned camera rig (planned
 -- for a later build), the HUD copies and menu handling.
-
 --
 --
 -- Found in game (2026-11-25): DLSS frame generation draws the extra views black and loses the graphics device when one
@@ -21,6 +20,7 @@
 -- on. 0.2: players 3 and 4 (three across, a 2 x 2 grid with a spare quarter, four across), DPC's bars and cards in
 ---- each player's own view (DPC 0.9.177-dev39, API set_view_list), the split kept through menus.
 --
+
 
 local VERSION = "0.2.2"
 local CFG_FILE = "DPC_SplitScreen.json"
@@ -4222,7 +4222,7 @@ S.keep.N = 32
 function S.keep.edge(v, k, now)
     local n = S.keep.N
     local step = math.max(1, math.floor(math.min(v.w, v.h) * 0.20 / n + 0.5))
-    local top = 125 * (0.4 + 0.6 * k) -- dev60 had 205 (softer looked better)
+    local top = 125 * (0.4 + 0.6 * k) -- dev60 had 205
         * (0.86 + 0.14 * math.sin(now * 1.6))
     local x, y, w, h = math.floor(v.x), math.floor(v.y), math.floor(v.w), math.floor(v.h)
     for i = 0, n - 1 do

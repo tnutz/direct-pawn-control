@@ -600,7 +600,6 @@ end
 -- ----------------------------------------------------------------------------------------------------------------
 -- 0.9.180-dev: until now the AI Arisen used only the un-aimed versions of ranged skills, and did not guard or dodge in melee vocations.
 -- Both rebuilt from how the game drives a PAWN of the vocation (DD2.exe 4.2.0.0, dd2-modkit disasm):
-
 --
 --
 -- Aim (switch arisen_brain_aimed). An Archer pawn's skill command (app.actinter.cmd.job02.CustomSkillStandardBase
@@ -633,6 +632,7 @@ end
 -- percentages once per attack, and answers with the same move through his own controls: Fighter holds the vocation
 -- action (Job01InputProcessor.hasGuardInput = JobSpecialAction held), Thief taps it with the stick away from the
 -- attacker (Swift Step), everyone else (and a Fighter against an unguardable attack) runs out of the area.
+
 brain.AIMED_JOB = { [2] = true } -- Archer; the Magick Archer has brain.ma_tick
 function brain.aimed_on() return cfg.arisen_brain_aimed ~= false end
 function brain.ma_aim_on() return cfg.arisen_brain_ma_aim == true or (cfg.arisen_brain_ma_aim == nil and brain.aimed_on()) end

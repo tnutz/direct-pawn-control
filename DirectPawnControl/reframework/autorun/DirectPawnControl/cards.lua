@@ -871,7 +871,7 @@ end
 R.cards_flush = function()
     local q = R.cards_q
     R.cards_q = {}
-    -- dev22, player 1 can have the same card as the others: card_p1
+    -- dev22: card_p1
     if R.card_p1_on() and next(q) and R.c1view and R.c1view.chara and os.clock() - (R.c1view.card_t or 0) < 1.0 then
         q[1] = { s = R.c1view, win = "DirectPawnControl_SkillHUD_P1" }
     end

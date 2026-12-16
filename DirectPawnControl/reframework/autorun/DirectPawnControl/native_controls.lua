@@ -2671,7 +2671,7 @@ local function party_warp_to_me()
             warp_checks[#warp_checks + 1] = { e = e, t = os.clock() + 0.3, pos = Vector3f.new(pos.x, pos.y, pos.z), slot = slot }
         end
     end
-    -- 0.9.177 the 7 key brings the Arisen too while a pawn is played
+    -- 0.9.177
     local ar = ""
     if state.active and not coop.active and not p2_arisen and cfg.party_warp_arisen ~= false and R.warp_arisen then
         if pcall(R.warp_arisen) then ar = " and the Arisen" end
