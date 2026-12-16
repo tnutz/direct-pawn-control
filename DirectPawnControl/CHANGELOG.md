@@ -2,6 +2,86 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.9.180-dev78 (2026-12-15): a high five with a player out of reach goes to the nearest pawn
+- 0.9.180-dev77 (2026-12-15): the orders of players 2+ on the Arisen light their own D-pad words, not player 1's
+- 0.9.180-dev76 (2026-12-15): player 1's D-pad words light for his own orders while somebody else plays the Arisen
+- 0.9.180-dev75 (2026-12-15): the AI Arisen's bow does not shake the player's camera
+- 0.9.180-dev74 (2026-12-15): the AI Arisen's guided lance leaves the player's camera alone
+- 0.9.180-dev73 (2026-12-15): dev72's arrow fix runs (it never did)
+- 0.9.180-dev72 (2026-12-15): the AI Arisen's aimed arrows fly to his target
+- 0.9.180-dev71 (2026-12-15): player 1's gyro aim in split screen and shared co-op
+- 0.9.180-dev70 (2026-12-15): a played pawn's buttons are read for his own vocation, not the Arisen's
+- 0.9.180 (branch claude/arisen-aim-guard, 2026-12-14): the AI Arisen aims his bow skills and guards / dodges like a pawn (merged 2026-12-15, tested in the game that night: see dev69)
+- 0.9.180-dev69 (2026-12-15): the crosshair of an Arisen nobody plays is in nobody's view
+- 0.9.180-dev68 (2026-12-15): a player who is down has an empty health line; player 1 on the keyboard reads their own key
+- 0.9.180-dev67 (2026-12-15): players 2+ see the names of upgraded skills again
+- 0.9.180-dev66 (2026-12-14): crosshairs and aim rings of played characters, by the game's rules
+- 0.9.180-dev65 (2026-12-14): the states of the game's own bars
+- 0.9.180-dev64 (2026-12-14): players 2+'s button guide changes and greys like the game's
+- 0.9.180-dev63 (2026-12-14): player 1's caster has one spell ring, the game's; a held revive fills a ring again
+- 0.9.180-dev62 (2026-12-14): the boss bar is painted after the lines between the views (Split Screen dev79)
+- 0.9.180-dev61 (2026-12-14): player 1's chant flame in split screen follows their own camera
+- 0.9.180-dev60 (2026-12-14): co-op and split screen go on when a player's pawn goes down
+- 0.9.180-dev59 (2026-12-14): a monster's grab on the Arisen does not take player 1's view in split screen
+- 0.9.180-dev58 (2026-12-14): the Arisen's three movement helpers for every played pawn
+- 0.9.180-dev57 (2026-12-14): the decompile searched for what only the Arisen gets: grabs, holds, jumps, throws, the Warrior's counter
+- 0.9.180-dev56 (2026-12-14): every played caster faces their own camera through the spell; the left stick only moves them
+- 0.9.180-dev55 (2026-12-14): whoever plays the Arisen can give orders: high five, Come, Go, Help, Wait, Explore
+- 0.9.180-dev54 (2026-12-14): solo, shared screen and split screen each get their own rules
+- 0.9.180-dev53 (2026-12-14): whoever plays the Arisen gets the loot prompt; nobody is fetched over
+- 0.9.180-dev52 (2026-12-14): a pawn made Magick Archer (by a mod) aims along their player's view
+- 0.9.180-dev51 (2026-12-14): players 3 and 4 can take the Arisen
+- 0.9.180-dev50 (2026-12-14): player 2's Arisen shoots at his own targets in split screen; palette on R1
+- 0.9.180-dev49 (2026-12-13): player 2's Arisen does not move player 1's camera
+- 0.9.180-dev48 (2026-12-13): the simple Magick Archer rings stand aside for the game's own
+- 0.9.180-dev47 (2026-12-13): the Magick Archer's rings in player 2's view
+- 0.9.180-dev46 (2026-12-13): goes with Split Screen 0.2.2-dev71
+- 0.9.180-dev45 (2026-12-13): the unplayed Arisen answers To me and Wait from every player
+- 0.9.180-dev44 (2026-12-13): high five and Explore for player 1 on a pawn with the keyboard
+- 0.9.180-dev43 (2026-12-13): player 2's high five with an unplayed pawn again
+- 0.9.180-dev42 (2026-12-13): any player can high five another, and the other answers
+- 0.9.180-dev41 (2026-12-13): the D-pad words belong to the player who gave the order
+- 0.9.180-dev40 (2026-12-13): pawns who follow a far player aren't warped back to the Arisen
+- 0.9.180-dev39 (2026-12-13): a far player can teleport back
+- 0.9.180-dev38 (2026-12-13): starting co-op while playing a pawn keeps you on it
+- 0.9.180-dev37 (2026-12-13): API gyro_reset(p), the game's re-centring of the pad as an aim starts
+- 0.9.180-dev36 (2026-12-13): no prompt on things only the Arisen can use
+- 0.9.180-dev35 (2026-12-13): api.text for Split Screen (the pin on its minimap, SplitScreen MODLOG dev48)
+- 0.9.180-dev34 (2026-12-13): overhead health / stamina at most the size of the game's own pawn bar
+- 0.9.180-dev33 (2026-12-13): overhead health / stamina shrinks with distance
+- 0.9.180-dev32 (2026-12-13): split screen: overhead health / stamina for every other player, not yourself
+- 0.9.180-dev31 (2026-12-13): split screen: the take-control hint is short and sits under player 2's bars
+- 0.9.180-dev30 (2026-12-12, live 2026-12-13): orders belong to the player who gives them (seen in game)
+- 0.9.180, after the last build above (2026-12-12): two-button skills show both buttons' icons (drawn offline, not yet seen in game)
+- 0.9.180-dev29 (2026-12-12): DPC_API.player_color(p)
+- 0.9.180-dev28 (2026-12-12): split screen: a player's palette looks like the game's own
+- 0.9.180-dev27 (2026-12-12): the quick second arrow fires (confirmed in game 2026-12-12: 9 let-gos, 9 shots, 7 through the new path)
+- 0.9.180-dev26 (2026-12-12): API gyro(p): a player's controller motion for his own view
+- 0.9.180-dev25 (2026-12-12): split screen: player 2's loot prompt at the thing, his pickups named in his view
+- 0.9.180-dev24 (2026-12-12): recorder for the quick second arrow (nothing changed in play yet)
+- 0.9.180-dev23 (2026-12-12): split sound: every player hears his own fight, however far apart
+- 0.9.180-dev22 (2026-12-12): player 2's spell ring no longer flashes on an enemy far out of her range
+- 0.9.180-dev21 (2026-12-12): battle revive, split boss bar, notes in player 1's view
+- **0.9.180-dev20 and 0.9.180 (2026-12-12): release checks by script; dodge, rumble and split sound redone**
+- 0.9.180-dev18 (2026-12-11): player 2's spell ring finds griffin parts with the Arisen far away
+- 0.9.180-dev17 (2026-12-11): a played caster's chant circle faces her camera; a played Archer's bow skills shake the camera; dodge parity for Thief / Fighter
+- 0.9.180-dev16 (2026-12-11): played casters get the Arisen's spell aim; split targeting left to the game
+- 0.9.180-dev15 (2026-12-11): the controls hint in player 2's view in split screen
+- 0.9.180-dev14 (2026-12-10): players 2-4 get the game's bow crosshair, with a fade
+- 0.9.180-dev13 (2026-12-10): player 1's Archer reticle at the centre of his view in split screen
+- 0.9.180-dev12 (2026-12-10): crash on fast F6 switches in co-op (the game's rim lights touched off the game thread)
+- 0.9.180-dev11 (2026-12-10): player 2's arrows land on the crosshair at every range
+- 0.9.180-dev10 (2026-12-10): player 2's view follows the controller that drives him; the game's bar stays in player 1's half
+- 0.9.180-dev9 (2026-12-10): split screen: the game's own enemy bar sits on its enemy in player 1's view (bot run on the main test PC)
+- 0.9.180-dev8 (2026-12-10): split screen: the game's own enemy bars stay in player 1's view; no DPC bars over menus
+- 0.9.180-dev7 (2026-12-10): split screen: player 2-4's bow aim point from the game's own aim resolver; crash bisect lab
+- 0.9.180-dev6 (2026-12-10): split screen: player 2-4's bow aim faces his view (not the stick); aim point off by default
+- 0.9.180-dev5 (2026-12-10): split screen: DPC's enemy bars in player 1's view too, the game's hidden while split
+- 0.9.180-dev4 (2026-12-10): Mod API aiming(p) for split screen's bow aim framing
+- 0.9.180-dev3 (2026-12-10): split screen: players 2-4 on an Archer pawn aim at their view's centre, with a crosshair
+- 0.9.180-dev2 (2026-12-10): split screen archer crosshair back for player 1; a played pawn's grab is a grab
+- 0.9.180-dev1 live check (2026-12-09): enemy bars draw in player 2's view
+- 0.9.180-dev1 (2026-12-09): enemy health bars in players 2-4's split views
 - 0.9.179 release (2026-12-06): live on Nexus, public source 722d3a3
 - 0.9.179-dev141 (2026-12-06): the skill hold is counted in game frames (skill lab verified)
 - 0.9.179-dev140 (2026-12-06): a late chord partner does nothing, as for the Arisen

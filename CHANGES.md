@@ -4,6 +4,58 @@ Player-facing release notes for Direct Pawn Control (and the Camera Distance and
 
 For the full development log, with the evidence behind every change, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
+## 0.9.180 (2026-12-15)
+
+_Played pawns get the moves the game kept for the Arisen (free spell aim, real grabs, dodge slow motion), a possessed caster's spell ring stays on a monster's parts, split screen feels much closer to solo for every player, and a fast-switching crash is fixed_
+
+- A played Mage or Sorcerer aims spells freely with the camera like the Arisen: Flagration goes where you look, with the game's own spell camera.
+- A played caster's big chant circle faces your camera and sits where the Arisen's does, instead of being seen edge-on.
+- A played pawn's spell lock-on is measured from the pawn, not from the Arisen: monster parts near you stay selectable when he is far away.
+- A played pawn grabs like the Arisen: a standing enemy is picked up, not pinned down every time.
+- A played pawn's buttons follow that pawn's vocation, not the Arisen's: with an Archer or Magick Archer Arisen, R1 and the face buttons no longer fire skills on other vocations.
+- A played Archer can use aimed bow skills with mouse and keyboard while holding aim, and Full Blast, Meteor Shot and Heavy Rain shake the camera or controller like the Arisen's.
+- A played Thief's just dodge gives the Arisen's slow motion, and a played Fighter's Hindsight Slash dodge goes by your timing only, not by a pawn's dice roll.
+- A played pawn's jump attacks, and the skills that allow it, can be steered with the stick like the Arisen's.
+- A played pawn breaks out of a grab with the buttons, steers jumps in the air, gets the Warrior's counter by timing, and throws what they carry where you look, like the Arisen. An Arisen nobody plays can get out of a grab on his own.
+- A played Magick Archer or Mystic Spearhand pawn (with a mod that allows those vocations) gets the game's crosshair and target rings.
+- An Arisen nobody plays fights better: he aims his bow skills, steps out of attacks, guards as a Fighter and dodges as a Thief.
+- Revive in battle: the Arisen drops what he is doing, runs over to the fallen person and revives them; if he cannot get through, he is brought over after a few seconds.
+- Co-op: start it while playing a pawn and you keep that pawn. Player 2 gets the Arisen.
+- Split screen: players 2-4 on an Archer get the game's crosshair in their own view, and their arrows land on it near and far.
+- Split screen: when player 2, 3 or 4 plays the Arisen as an Archer, Magick Archer or Mystic Spearhand, the crosshair and target rings show in that player's view.
+- Split screen: players 2-4 get the game's aim camera for bows, bow skills and spells, and their spell ring picks monster parts from their own place and view.
+- Split screen: player 1 on an Archer pawn has his crosshair and aim zoom back (missing since 0.9.179).
+- Split screen: players 2-4's cameras stop at walls and stay above the ground.
+- Split screen: enemy health bars in every view, placed on their enemy in player 1's view, and one boss bar across the top of the whole screen.
+- Split screen, side by side on a very wide screen: the game's HUD keeps its true shape in player 1's half, with a size slider.
+- Split screen: players 3 and 4 have the game's full colours and contrast, and player 2's view no longer turns half black after a layout change.
+- Split screen: speech and prompts over people sit above the right head in player 1's view in every layout, keep their shape and no longer run over the edge.
+- Co-op: players 3 and 4 can take the Arisen too, when nobody else is playing him.
+- Co-op: when a player's character goes down, co-op and split screen go on. You keep your character, anyone can revive them by holding the interact button, and you can switch to somebody else meanwhile.
+- Split screen: players 3 and 4 get their pawn back after a far jump, let go of a pawn who died and left, and never share one with another player.
+- Split screen: grass, animation and detail load around every player, not only player 1.
+- Split screen: players can go far apart without losing their pawn. More than 100 m from the Arisen, the edges of your view turn violet and an arrow points back to him, because enemies may not react that far out. Hold D-pad down (or F8 on the keyboard) to teleport back.
+- Split screen: the big map shows the other players and the pawns.
+- Split screen sound: every player hears their own fight, however far apart you are (before, the sound came from the empty middle and both were nearly silent). Can be switched off under Picture and sound.
+- Split screen: frame generation is turned off by itself during co-op and comes back after, and a safety guard lowers the other views' quality when graphics memory runs short.
+- Split screen: player 2's camera works with a single controller.
+- Pawn commands from a played pawn are that pawn's own: To me, Go, Wait and Help work around the pawn who gives them, with the gesture. In co-op, hold up on the D-pad for explore and hold down for a high five.
+- Split screen: one shared minimap on the line between the views (the middle of the screen in a grid), with roads, pawns and every player's arrow in their own colour. A player who is off the map shows as a pin at its edge.
+- Split screen: each view shows the other players' health and stamina over their heads, smaller the farther away they are.
+- Split screen: players 2-4's skill palette looks like the game's own, and two-button skills show both buttons.
+- Split screen: the button list of players 2-4 is the game's own for their character: it changes while climbing or carrying, and what can't be used right now is gray.
+- Split screen: health and stamina of players 2-4 show lost health, low health and status effects, as the game's own bars do.
+- Split screen: when a monster grabs or slams the Arisen, every player keeps their own view.
+- Split screen: gyro aim in each player's own view, and their right stick turns the camera the way the game's does.
+- Split screen: loot prompts and pickups show in the view of the player they belong to.
+- Split screen: grass, light and shadows in one view no longer change when another player turns their camera.
+- Split screen: the sun shines in player 2's and player 4's views too. Those views were darker and bluer than player 1's.
+- Split screen: a party member nobody plays vanishes only in the view whose camera is right up against them, not in everybody's.
+- Co-op: each player's D-pad words light up only for that player's own orders, also while somebody else plays the Arisen.
+- An Arisen nobody plays no longer shakes your camera when he draws his bow.
+- Fixed: a crash when switching characters quickly in co-op.
+- Camera Distance 2.9.22 (in the "with Camera" download): the co-op bow zoom limit is off in split screen, so the zoom no longer pumps in and out when the other player walks into view; and no more errors in the log when a co-op pawn is lost.
+
 ## 0.9.179 (2026-12-06)
 
 _Shared-screen co-op targeting for every player (flicks, kept targets, body parts, mouse too), free bow aim on a shared screen, pawn skills that feel like the Arisen's, played pawns sprint and leap like him, a smarter Arisen against big monsters, spell rings for played casters, split screen where everyone aims in their own view_

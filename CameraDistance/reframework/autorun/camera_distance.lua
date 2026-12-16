@@ -20,7 +20,7 @@
 -- ==============================================================================
 
 local MOD_NAME = "Camera Distance & Framing"
-local MOD_VERSION = "2.9.21"
+local MOD_VERSION = "2.9.22"
 local CONFIG_FILE = "camera_distance_config.json"
 
 -- ==============================================================================
@@ -886,11 +886,30 @@ local function get_coop_pawn_position(idx)
     if not pm then return nil end
     local ok, pos = pcall(function()
         local list = pm:call("get_PawnCharacterList")
-        local chara = list and list:call("get_Item", idx or state.coop_idx)
+        local li = idx or state.coop_idx
+        -- a pawn lost to the Brine leaves the list a moment before co-op ends: asking for his slot then is an exception each frame
+        local chara = list and li and li < (list:call("get_Count") or 0) and list:call("get_Item", li) or nil
         local xf = chara and chara:call("get_Transform")
         return xf and xf:call("get_Position")
     end)
     return ok and pos or nil
+end
+
+-- DPC Split Screen draws several views, and the game's primary camera is then one that never turns (read live: BgCamera, the UI's): the lens
+-- settings went to it, and a preset's offsets to the side or forward pointed one compass direction. Player 1's view is MainCamera.
+function state.view_camera()
+    if not (_G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true) then return sdk.get_primary_camera() end
+    local c = state.main_cam_obj
+    if c and pcall(function() assert(c:call("get_GameObject"):call("get_Valid")) end) then return c end
+    state.main_cam_obj = nil
+    pcall(function()
+        local sm = sdk.get_native_singleton("via.SceneManager")
+        local sc = sdk.call_native_func(sm, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+        local go = sc:call("findGameObject(System.String)", "MainCamera")
+        local cam = go and go:call("getComponent(System.Type)", sdk.typeof("via.Camera"))
+        state.main_cam_obj = cam and cam:add_ref() or nil
+    end)
+    return state.main_cam_obj or sdk.get_primary_camera()
 end
 
 local function reset_camera_to_vanilla()
@@ -899,7 +918,7 @@ local function reset_camera_to_vanilla()
         pcall(function() cam_mgr:call("set_DistanceOffset", 0.0) end)
     end
     if state.fov_was_overridden and state.vanilla_fov then
-        local pri_cam = sdk.get_primary_camera()
+        local pri_cam = state.view_camera()
         if pri_cam then
             pcall(function() pri_cam:call("set_FOV", state.vanilla_fov) end)
         end
@@ -1070,7 +1089,7 @@ local function camera_tick()
     if not state.aim_now and not (config.fov_enabled) and not state.fov_was_overridden then
         -- remember the un-aimed FOV: the zoom limit never widens past it
         pcall(function()
-            local f = sdk.get_primary_camera():call("get_FOV")
+            local f = state.view_camera():call("get_FOV")
             if type(f) == "number" and f > 5.0 and f < 150.0 then state.normal_fov = f end
         end)
     end
@@ -1136,7 +1155,7 @@ local function camera_tick()
             local fx, fz = nil, nil
             if config.coop_fit ~= false then
                 pcall(function()
-                    local q = sdk.get_primary_camera():call("get_GameObject"):call("get_Transform"):call("get_Rotation")
+                    local q = state.view_camera():call("get_GameObject"):call("get_Transform"):call("get_Rotation")
                     local bx = 2.0 * (q.x * q.z + q.w * q.y)
                     local bz = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
                     local l = math.sqrt(bx * bx + bz * bz)
@@ -1146,7 +1165,7 @@ local function camera_tick()
             if sep < 80.0 and fx then
                 local vfov, aspect, cosp, sinp = 36.0, state.coop_aspect or (16.0 / 9.0), 1.0, 0.0
                 pcall(function()
-                    local cam = sdk.get_primary_camera()
+                    local cam = state.view_camera()
                     vfov = cam:call("get_FOV") or vfov
                     local q = cam:call("get_GameObject"):call("get_Transform"):call("get_Rotation")
                     local bx = 2.0 * (q.x * q.z + q.w * q.y)
@@ -1388,7 +1407,7 @@ local function camera_tick()
         state.wall_fov = lerp(cur, want, a)
         if state.wall_fov < 0.05 and want == 0.0 then state.wall_fov = 0.0 end
     end
-    local pri_cam = sdk.get_primary_camera()
+    local pri_cam = state.view_camera()
     if pri_cam then
         pcall(function() -- 2.9.0: horizontal right / forward of the camera, for the native preset offsets
             local q = pri_cam:call("get_GameObject"):call("get_Transform"):call("get_Rotation")
@@ -1851,7 +1870,12 @@ local function install_camera_controller_hooks()
         sdk.hook(aim_m, function(args)
             thread.get_hook_storage().aim_ctrl = sdk.to_managed_object(args[2])
         end, function(retval)
-            if not (config.enabled and config.coop_aim_zoom_limit and state.coop_active) then
+            -- 2.9.22-dev1 (reported in split screen, player 1 aiming a pawn's bow: the camera pulled back each time the Arisen came into the frame; the flight recording: FOV 36 -> 50 every pass):
+            -- this keeps player 2 in one shared aim view; in DPC Split Screen each player has a view, so it is off there
+            -- (as the framing, crane, lift and wall FOV already are).
+
+            local split = _G.DPC_SplitScreen ~= nil and _G.DPC_SplitScreen.active == true
+            if split or not (config.enabled and config.coop_aim_zoom_limit and state.coop_active) then
                 state.zl_back, state.zl_fov, state.zl_dbg = nil, nil, nil
                 return retval
             end
@@ -2142,7 +2166,7 @@ end
 -- 2.9.16: the edge marker for any co-op player (player 2 in light blue, player 1 in gold)
 
 local function draw_edge_marker(pp, name, col)
-    local cam = sdk.get_primary_camera()
+    local cam = state.view_camera()
     if not (pp and cam) then return end
     local ds = imgui.get_display_size()
     local W, Hh = ds.x, ds.y
@@ -2248,7 +2272,7 @@ local lv = { tm = nil, addr = nil, orig = nil, applied = false }
 local function lens_vignette_tick()
     local mode = config.lens_vignette or 3
     if mode == 1 and not lv.applied then return end
-    local cam = sdk.get_primary_camera()
+    local cam = state.view_camera()
     if not cam then return end
     local tm = cam:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.render.ToneMapping"))
     if not tm then return end
@@ -2694,7 +2718,7 @@ re.on_draw_ui(function()
             if c then
                 changed = true
                 if not config.fov_enabled and state.vanilla_fov then
-                    local pri_cam = sdk.get_primary_camera()
+                    local pri_cam = state.view_camera()
                     if pri_cam then pcall(function() pri_cam:call("set_FOV", state.vanilla_fov) end) end
                     state.fov_was_overridden = false
                 end

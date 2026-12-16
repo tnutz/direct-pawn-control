@@ -19,7 +19,7 @@ R.s2_hook = function()
     -- the slot where the game runs player input (the main played pawn's processor runs here too, v0.7.5)
     -- 0.9.172: every played extra pawn (player 2's R.s2 and players 3+'s slots) runs here
     local function run(s)
-        if not (s.active and s.pip and not s.failed) then return end
+        if not (s.active and s.pip and not s.failed) or s.down then return end
         s.hook_frames = (s.hook_frames or 0) + 1
         if s.drive_pre then return end -- driven from the frame tick instead (see R.s2_drive)
         pcall(function() if (s.input:get_field("ButtonOnFlags") or 0) ~= 0 then s.hook_input = (s.hook_input or 0) + 1 end end)
@@ -29,6 +29,7 @@ R.s2_hook = function()
         local ok, err = pcall(s.pip.call, s.pip, "update")
         s.frames = s.frames + 1
         if R.free_face then pcall(R.free_face, s.chara) end -- dev133
+        if R.after_input then R.after_input(s.chara, s.pip) end -- 0.9.180-dev56
         if not ok then
             s.errors = s.errors + 1
             s.err = tostring(err)
@@ -55,7 +56,8 @@ R.s2_start = function(idx, s)
     if not entry then R.cp_event("second pawn: no pawn " .. tostring(idx)); return false end
     if state.active and state.pawn_idx == idx then return false end
     if R.held_by and R.held_by(idx, s) then R.cp_event("second pawn: " .. tostring(entry.name) .. " is played by someone else"); return false end
-    if not R.cr_ok(entry.chara) then R.cp_event("second pawn: " .. tostring(entry.name) .. " is down"); return false end
+    local downed = R.down_take(entry.chara) -- dev60
+    if not R.cr_ok(entry.chara) and not downed then R.cp_event("second pawn: " .. tostring(entry.name) .. " is down"); return false end
     if R.unlean_defer({ { chara = entry.chara, name = entry.name } }, function() R.s2_start(idx, s) end, "Player " .. tostring(pn) .. " take-over") then
         return true -- pending: taken once the pawn has stood up
     end
@@ -73,8 +75,8 @@ R.s2_start = function(idx, s)
     s.take_prev, s.leave_t = nil, nil
     s.hook_frames, s.hook_input, s.mirror_input = 0, 0, 0
     s.drive_pre = (cfg.coop_any_drive == "pre")
-    set_pawn_ai_suppressed(entry.chara, entry.pawn, true, true)
-    if cfg.possess_interrupt_ai then
+    if not downed then set_pawn_ai_suppressed(entry.chara, entry.pawn, true, true) end
+    if cfg.possess_interrupt_ai and not downed then
         pcall(R.guide_stop, entry.chara, entry.name)
         pcall(R.interrupt_ai, entry.chara, entry.name, true)
     end
@@ -130,8 +132,9 @@ R.s2_stop = function(why, s)
     s = s or R.s2
     if not s.active then return end
     s.active = false
+    s.down, s.down_up, s.int_down, s.int_rev_t0 = nil, nil, nil, nil
     local ch, hu, pw = s.chara, s.human, s.pawn
-    local teardown = tostring(why or ""):find("teardown") ~= nil
+    local teardown = tostring(why or ""):find("teardown") ~= nil or why == "pawn gone" -- nothing left to put back
     if not teardown then
         pcall(function()
             if s.input then
@@ -322,21 +325,127 @@ R.s2_carry_stop = function(s, now)
         end
     end
 end
+-- 0.9.180-dev21: the game has removed this character (a dead hired pawn gone to the Rift). get_GameObject throws a
+-- managed error on it, which is safe; most other calls read freed memory.
+R.chara_gone = function(ch)
+    local ok, valid = pcall(function() return ch:call("get_GameObject"):call("get_Valid") end)
+    return not ok or valid == false
+end
+-- 0.9.180-dev60, split screen stays when a player goes down: in co-op a played pawn who goes down stays their
+-- player's. The session, the split and the Arisen's death protection go on, the view stays on the body, the buttons do nothing, and the
+-- pawn's own AI is left alone (as after a release) until somebody has revived them. Then the pawn is taken again, as a fresh take-over.
+-- The take-control combination gives another character meanwhile; one the Rift takes away is replaced (R.main_gone; seats 2+ as before).
+R.is_down = function(ch)
+    local ok, d = pcall(function()
+        return ch:call("get_IsDead") == true or (ch:call("get_IsDown") == true and (ch:call("get_Hp") or 1) <= 0)
+    end)
+    return ok and d == true
+end
+R.down_stays = function() return cfg.coop_stay_on_down ~= false and R.in_coop() end
+-- a take-over of somebody who is down: only for the player who has them, while the seats are being rearranged
+R.down_take = function(ch) return cfg.coop_stay_on_down ~= false and ((R.cp and R.cp.busy) or R.down_trade) and R.is_down(ch) end
+-- one frame of a seat; h = the seat's table (R.s2, a slot, or R.main_down for the main played pawn). true: still down. "up": take them again
+R.down_seat = function(h, n, ch, pw, name)
+    local now = os.clock()
+    if R.is_down(ch) then
+        if not h.down then
+            h.down, h.down_name = now, name
+            R.cp_event(string.format("%s: %s is down, they keep the character", R.cp_label(n), tostring(name)))
+            log_msg(string.format("Co-op: player %s's %s is down; co-op goes on", tostring(R.person(n)), tostring(name)))
+            set_pawn_ai_suppressed(ch, pw, false, true)
+        end
+        h.down_up = nil
+        return true
+    end
+    if not h.down then return false end
+    -- on their feet for half a second (the game's own revive motion stays the game's)
+    local stands = R.cr_ok(ch) and call(ch, "get_IsDown") ~= true
+    h.down_up = stands and (h.down_up or now) or nil
+    if not h.down_up or now - h.down_up < 0.5 then return true end
+    h.down, h.down_up = nil, nil
+    R.cp_event(string.format("%s: %s is up again", R.cp_label(n), tostring(name)))
+    return "up"
+end
+R.main_down = {}
+R.down_of = function(n) -- the name of seat n's character while they are down
+    local h = n == R.main_seat() and state.active and R.main_down or (n == 2 and R.s2.active and R.s2) or (R.np and R.np.slots[n]) or nil
+    return h and h.down and tostring(h.down_name) or nil
+end
+-- the main played pawn, from the tick. true: nothing more to do for the pawn this frame
+R.main_down_tick = function()
+    local h = R.main_down
+    if h.chara ~= state.pawn_chara then h.down, h.down_up, h.chara = nil, nil, state.pawn_chara end
+    if not R.down_stays() then h.down, h.down_up = nil, nil; return false end
+    local was, n = h.down, R.main_seat()
+    local r = R.down_seat(h, n, state.pawn_chara, state.pawn_obj, state.pawn_name)
+    if r == true then
+        if not was then
+            R.int_obj, R.int_wake, R.int_rev, R.int_pos, R.rev_of, R.rev_prog = nil, nil, nil, nil, nil, nil
+            pcall(function()
+                local i = state.pawn_input
+                i:set_field("ButtonOnFlags", 0); i:set_field("ButtonTriggerFlags", 0); i:set_field("ButtonReleaseFlags", 0)
+                i:call("setAxisL(System.Single, System.Single)", 0.0, 0.0); i:call("set_AxisMagnitudeL(System.Single)", 0.0)
+            end)
+        end
+        pcall(R.c2_card) -- dev68
+        return true
+    end
+    if r == "up" then
+        pcall(R.idx_sync)
+        local idx, name = state.pawn_idx, state.pawn_name
+        R.retake = true -- no camera flight from a character to the same character
+        local ok = S.start_possession(idx)
+        R.retake = nil
+        h.chara = state.pawn_chara
+        if ok == false and state.active then h.down, h.down_name = os.clock(), name; return true end -- e.g. sitting up: again in a moment
+        R.note = { text = R.cp_label(n) .. ": " .. tostring(name) .. " is up again", t_end = os.clock() + 2.5 }
+    end
+    return false
+end
+-- the game took the main played pawn away (the Rift): the next free character for that player. false: nobody, the session ends as before
+R.main_gone = function()
+    local c = R.cp
+    if not (R.down_stays() and c and c.on) or c.busy then return false end
+    local n = R.main_seat()
+    local other = n == 1 and 2 or 1
+    pcall(R.idx_sync)
+    state.pawn_idx = -1 -- the number may be another pawn's now
+    local keep = c.mode == "pawns" and not c.ar2 and R.s2.active and R.s2.idx or c.char[other]
+    local pick = R.np_free_pawn(nil, nil) or (keep ~= "arisen" and "arisen") or nil
+    if pick == nil then return false end
+    R.cp_event(R.cp_label(n) .. ": their pawn is gone, next " .. tostring(pick))
+    return R.cp_apply({ [n] = pick, [other] = keep }, R.cp_label(n) .. "'s pawn gone") == true and state.active == true
+end
 R.s2_tick = function(s)
     s = s or R.s2
     local pn = s.player or 2
     if not s.active then return end
     local ch = s.chara
     local lost = nil
+    -- test_four.py: player 4's Archer died and left; the errors below were swallowed and he kept her for good, every
+    -- call each frame on a removed character (60,000 log lines in 9 s)
+    if R.chara_gone(ch) then R.s2_stop("pawn gone", s); s.lost = "pawn gone"; return end
     pcall(function()
         if ch:call("get_IsDead") == true then lost = "pawn dead"
         elseif ch:call("get_IsDown") == true and (ch:call("get_Hp") or 1) <= 0 then lost = "pawn downed (0 HP)"
         elseif ch:call("get_IsCutSceneMode") == true then lost = "cutscene" end
     end)
-    if lost then R.s2_stop(lost, s); s.lost = lost; return end
-    set_pawn_ai_suppressed(ch, s.pawn, true, false)
+    if lost and (lost == "cutscene" or not R.down_stays()) then R.s2_stop(lost, s); s.lost = lost; return end
+    local dn = R.down_seat(s, pn, ch, s.pawn, s.name)
+    if dn == "up" then
+        pcall(R.idx_sync)
+        local idx, name, pad, cam = s.idx, s.name, s.pad, s.pad_cam
+        R.s2_stop("revived", s)
+        if not R.s2_start(idx, s) then s.lost = "lost"; return end
+        s.pad, s.pad_cam = pad, cam
+        R.note = { text = R.cp_label(pn) .. ": " .. tostring(name) .. " is up again", t_end = os.clock() + 2.5 }
+        ch, dn = s.chara, false
+    end
     local now = os.clock()
-    pcall(R.s2_carry_stop, s, now)
+    if not dn then
+        set_pawn_ai_suppressed(ch, s.pawn, true, false)
+        pcall(R.s2_carry_stop, s, now)
+    end
     if now >= (s.next_skill_t or 0) then
         s.next_skill_t = now + 0.5
         local j = get_job(s.human, ch)
@@ -353,6 +462,7 @@ R.s2_tick = function(s)
             local hit = ch:call("get_Hit")
             local omx = hit and hit:call("get_OriginalMaxHp") or 0
             s.hp = omx > 0 and math.max(0.0, math.min(1.0, (hit:call("get_Hp") or 0) / omx)) or nil
+            R.states_read(s, ch) -- dev65
             s.bars_t = now
         end)
     end
@@ -364,6 +474,7 @@ R.s2_tick = function(s)
             local hit = ch:call("get_Hit")
             local omx = hit and hit:call("get_OriginalMaxHp") or 0
             if omx > 0 then s.hp = math.max(0.0, math.min(1.0, (hit:call("get_Hp") or 0) / omx)) end
+            R.states_read(s, ch) -- dev65
             s.bars_t = now
         end)
     end
@@ -371,10 +482,13 @@ R.s2_tick = function(s)
     s.pad = nil
     -- player 2's own combinations, on the raw buttons
     local raw = p.b or 0
-    pcall(R.qi_pad, s, raw, ch, "player " .. tostring(pn) .. ", " .. tostring(s.name))
-    pcall(R.dord, s, raw, ch, "player " .. tostring(pn))
+    if not dn then
+        pcall(R.qi_pad, s, raw, ch, "player " .. tostring(pn) .. ", " .. tostring(s.name))
+        pcall(R.dord, s, raw, ch, "player " .. tostring(R.person(pn)))
+    end
     pcall(R.card_refresh, s, ch, raw)
-    pcall(R.xint_tick, s, ch, raw, "player " .. tostring(pn) .. ", " .. tostring(s.name))
+    if dn then s.int_obj, s.int_label, s.int_pos, s.int_down, s.int_rev_t0, s.int_prev = nil, nil, nil, nil, nil, raw
+    else pcall(R.xint_tick, s, ch, raw, "player " .. tostring(pn) .. ", " .. tostring(s.name)) end
     local tm = R.take_mask and R.take_mask() or 0
     if s.take_prev == nil then s.take_prev = raw end -- held from before this pawn was taken: not a new press
     if tm ~= 0 and (raw & tm) == tm and ((s.take_prev or 0) & tm) ~= tm and not R.cap and R.cp_quiet_ok() then
@@ -389,12 +503,23 @@ R.s2_tick = function(s)
         s.leave_t = s.leave_t or now
         if now - s.leave_t >= 3.0 then
             s.leave_t = nil
-            R.note = { text = "Co-op: player " .. pn .. " left", t_end = now + 3.0 }
+            if pn == 2 and R.seat2_leave("held L3 + R3") then return end
+            R.note = { text = "Co-op: player " .. R.person(pn) .. " left", t_end = now + 3.0 }
             if pn == 2 then R.cp_end("player 2 held L3 + R3") else R.np_leave(pn, "held L3 + R3") end
             return
         end
     else
         s.leave_t = nil
+    end
+    if dn then
+        if (s.prev_on or 0) ~= 0 then
+            s.prev_on, s.last_on, s.last_mag = 0, 0, 0.0
+            pcall(function()
+                s.input:set_field("ButtonOnFlags", 0); s.input:set_field("ButtonTriggerFlags", 0); s.input:set_field("ButtonReleaseFlags", 0)
+                s.input:call("setAxisL(System.Single, System.Single)", 0.0, 0.0); s.input:call("set_AxisMagnitudeL(System.Single)", 0.0)
+            end)
+        end
+        return
     end
     local okp, on, ax, ay, mag = pcall(R.s2_pad_input, p, s.job, s.skills, s.latch)
     if not okp then
@@ -425,7 +550,7 @@ end
 -- (cfg.coop_any_drive: "auto" | "player" | "pre").
 R.s2_drive = function(s)
     s = s or R.s2
-    if not (s.active and s.pip and not s.failed) then return end
+    if not (s.active and s.pip and not s.failed) or s.down then return end
     local mode = cfg.coop_any_drive or "auto"
     if not s.drive_pre and mode == "auto" then
         local age = os.clock() - (s.t0 or 0)
@@ -443,6 +568,7 @@ R.s2_drive = function(s)
     local ok, err = pcall(s.pip.call, s.pip, "update")
     s.frames = s.frames + 1
     if R.free_face then pcall(R.free_face, s.chara) end -- dev133
+    if R.after_input then R.after_input(s.chara, s.pip) end -- 0.9.180-dev56
     if not ok then
         s.errors = s.errors + 1
         s.err = tostring(err)

@@ -1,0 +1,257 @@
+{
+ "id": "hand-test-180-final-1",
+ "title": "Hand test for 0.9.180: two controllers, the AI Arisen, split screen",
+ "intro": "About 15 min, two controllers. Test monsters can't die. Something wrong? Press Home right then, it saves the last 30 seconds. End starts step 1, and moves on after each step.",
+ "requires": {
+  "DirectPawnControl": "0.9.180",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_hand-test-180-final-1.json",
+  "show": [
+   "ver",
+   "who",
+   "ai",
+   "nosave"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local V=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(V and V.version)",
+   "who": "local S=require('DirectPawnControl/shared'); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off, '..(S.state.active and 'on a pawn' or 'on the Arisen') end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k..' players: P1 '..n(c.char[1])..', P2 '..n(c.char[2])..(c.ar2 and ', Arisen on another player' or '')",
+   "ai": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; if not (b and b.def and b.aim) then return 'NOT LOADED: press Reset Scripts' end; return 'loaded, aimed frames '..b.aim.n..', attacks seen '..b.def.hits..', guards '..b.def.guards..', dodges '..b.def.dodges..', stepped out '..b.def.escapes",
+   "ai_aim": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.aim.n or -1",
+   "ai_err": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.def and (b.aim.err + b.def.err) or -1",
+   "split": "local V=_G.DPC_SplitScreen; return V and V.active==true",
+   "orders": "local S=require('DirectPawnControl/shared'); local R=S.R; local l=R.dord_last; return tostring(R.dord_n or 0)..' orders, last '..(l and (tostring(l.who)..' '..l.name) or '-')",
+   "order_n": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.dord_n or 0",
+   "guards": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.def and b.def.guards or 0",
+   "npl": "local S=require('DirectPawnControl/shared'); local R=S.R; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k",
+   "errs": "local V=_G.DPC_SplitScreen; local S=require('DirectPawnControl/shared'); local R=S.R; return (V and V.st and V.st.errors or 0) + (R.sb.err or 0)",
+   "nosave": "return sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')==true",
+   "hands": "local c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer'); return c:call('get_RightWeaponID')~=0 and c:call('get_LeftWeaponID')~=0"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/10 SETUP. One player, on controller 1. Take control of the main pawn, the Fighter (L1 + click the left stick). Saving is off, so nothing here touches your save. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "nosave",
+     "agg": "all",
+     "op": "==",
+     "value": true,
+     "label": "saving is off"
+    },
+    {
+     "probe": "ai_err",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "the AI Arisen runs without errors"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "2/10 THE AI ARISEN GUARDS. He is a Fighter now and goblins attack. Stay near him, but let him fight. Does he raise his shield when they swing, like a Fighter pawn? Watch about a minute. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 4,
+     "dist": 10,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "guards",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "he guarded at least once"
+    },
+    {
+     "probe": "hands",
+     "agg": "last",
+     "op": "==",
+     "value": true,
+     "label": "sword and shield are in his hands"
+    }
+   ],
+   "each_frame": "if HTJ=='f' then return end\nif sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')~=true then return end\nlocal c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer') if not c then return end\nlocal h,now=c:call('get_Human'),os.clock()\nif now<(HTN or 0) then return end\nHTN=now+2.0\nif h:call('get_JobContext').CurrentJob~=1 then h:get_field('<JobChanger>k__BackingField'):call('requestChangeJob(app.Character.JobEnum)',1) return end\nlocal r,l=c:call('get_RightWeaponID'),c:call('get_LeftWeaponID')\nlocal im=sdk.get_managed_singleton('app.ItemManager') HTS=HTS or {}\nfor _,w in ipairs({492162396,3521337496}) do if r~=w and l~=w then\n HTS[w]=(HTS[w] or 0)+1\n if HTS[w]==1 then local d=im:call('getItemData(app.WeaponID)',w) if d then c:call('setEquipItemStorage(app.ItemCommonParam)',d) end\n else im:call('setWeaponModel(app.Character, app.WeaponID, app.WeaponID, System.Boolean, System.Boolean, System.Boolean)',c,0,w,false,false,false) end\n return end end\nHTJ='f' HTS=nil"
+  },
+  {
+   "wait": true,
+   "text": "3/10 THE AI ARISEN AIMS. He is an Archer now, against wolves. Does he aim his bow skills, hit running wolves, and step out of attacks? Your own view must stay calm. About a minute. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 4,
+     "count": 3,
+     "dist": 20,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "ai_aim",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "he aimed"
+    }
+   ],
+   "each_frame": "if HTJ=='a' then return end\nif sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')~=true then return end\nlocal c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer') if not c then return end\nlocal h,now=c:call('get_Human'),os.clock()\nif now<(HTN or 0) then return end\nHTN=now+2.0\nif h:call('get_JobContext').CurrentJob~=2 then h:get_field('<JobChanger>k__BackingField'):call('requestChangeJob(app.Character.JobEnum)',2) return end\nlocal r,l=c:call('get_RightWeaponID'),c:call('get_LeftWeaponID')\nlocal im=sdk.get_managed_singleton('app.ItemManager') HTS=HTS or {}\nfor _,w in ipairs({2878730839}) do if r~=w and l~=w then\n HTS[w]=(HTS[w] or 0)+1\n if HTS[w]==1 then local d=im:call('getItemData(app.WeaponID)',w) if d then c:call('setEquipItemStorage(app.ItemCommonParam)',d) end\n else im:call('setWeaponModel(app.Character, app.WeaponID, app.WeaponID, System.Boolean, System.Boolean, System.Boolean)',c,0,w,false,false,false) end\n return end end\nHTJ='a' HTS=nil"
+  },
+  {
+   "wait": true,
+   "text": "4/10 PLAYER 2 JOINS. First take the Archer pawn. Then player 2 holds L3 + R3 on controller 2 and gets the Arisen. Does the screen split, and does each controller move only its own character and camera? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "split",
+     "agg": "last",
+     "op": "==",
+     "value": true,
+     "label": "split screen is on"
+    },
+    {
+     "probe": "npl",
+     "agg": "last",
+     "op": ">=",
+     "value": 2,
+     "label": "two players"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "5/10 BOWS AND GYRO. Both hold R1 and shoot the ogre. Does each player have their own crosshair, closing as the bow is drawn? Tilt each controller: does it turn only that player's view, at the speed you know from playing alone? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "6/10 RUMBLE. Same ogre. Player 1 attacks and gets hit, then player 2. Does only that player's controller rumble, and as strongly as when playing alone? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 15,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "7/10 SKILLS. Player 1 takes the main pawn. Both use every skill. Does each button list light up only for its own player, and do hits go where that player looks? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 4,
+     "dist": 14,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "8/10 ORDERS. Player 2 next to a pawn: hold D-pad down for a high five. Then tap up (Go), down (To me), left (Help), right (Wait). Does the right word light up in player 2's view, and do the pawns react? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "order_n",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "orders arrived"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "9/10 FAR APART AND MENUS. Run more than 100 m apart: violet edges and an arrow, nobody is pulled back. Then player 1 opens and closes the map. Does the split come back right? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "errs",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "no split screen errors"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "10/10 BACK TO ONE PLAYER. Player 2 holds L3 + R3 for 3 seconds. Does the picture, rumble and gyro feel like the normal game again? Then tell Claude which step numbers looked wrong. Don't save: Claude closes the game. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "split",
+     "agg": "last",
+     "op": "==",
+     "value": false,
+     "label": "split screen is off"
+    }
+   ]
+  }
+ ]
+}

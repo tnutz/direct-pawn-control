@@ -518,7 +518,8 @@ local function update_puppeteer_controls(is_first_frame)
         local pv = coop_pad_values()
         -- v0.9.124: the aim button is the one the game has AimHold on (default R1; it was fixed to L2, the tester's remap)
         local btn = S.pad_buttons or 0
-        local pad_aim = R.bind_held("AimHold", btn, pv.RTrigTop or 0x400)
+        -- 0.9.180-dev70: the game does this itself for a bow pawn now, whatever the Arisen is (R.cbt); DPC only without it
+        local pad_aim = not (R.cbt_on and R.cbt_on()) and R.bind_held("AimHold", btn, pv.RTrigTop or 0x400)
         local sq, tri, ci, cr = pv.RLeft or 0x40, pv.RUp or 0x10, pv.RRight or 0x80, pv.RDown or 0x20
         -- 0.9.100: slot -> button from the game's assignment. Only face buttons count under L2: a slot the game
         -- has on R1 / R2 stays a shot while aiming and is used with L1 as usual.
@@ -569,10 +570,53 @@ local function update_puppeteer_controls(is_first_frame)
         end
         -- v0.9.89: the 0.9.88 keyboard path (numpad keys while aiming) is gone. Clarified: number-pad skills are orders for a character that is not being played, so they are never the aimed versions. Which keys fire
         -- aimed skills on keyboard is still to be settled.
+        -- 0.9.180-dev16 (reported: holding right click nocks an arrow, but no skill key fires a skill). Keyboard / mouse: while the game's vocation action key (right click) is held, a key the game
+        -- has SkillN on fires SkillN without the skill modifier, as R1 + face does on the controller: left click / V /
+        -- Space / F / C / Q on his binds. Recorded (bowkb, possessed Archer, Mage Arisen): the Arisen's input then has the
+        -- key's own action plus SkillAdditional (Interact + SkillAdditional for F), never SkillN, because the game builds
+        -- the aimed Skill flags for a bow Arisen only. With the modifier held the game's own Ctrl skills are left alone.
+
         local kb_strip = 0
+        if not ui_open and not shift_skill_mod and R.kbind and S.ACTION_ENUM and R.key_held("JobSpecialAction", 0x02) then
+            if not R.as_kb_names then
+                R.as_kb_names = {}
+                for nm, v in pairs(S.ACTION_ENUM) do if type(v) == "number" then R.as_kb_names[v] = nm end end
+            end
+            for n = 1, 6 do
+                local ks = R.kbind[S.ACTION_ENUM["Skill" .. n] or -1]
+                local f = S.ACTION_FLAGS["Skill" .. n]
+                if ks and f and (n <= 4 or (state.pawn_skills and (state.pawn_skills[n] or 0) ~= 0)) then
+                    for _, k in ipairs(ks) do
+                        if S.is_key_down_safe(k) then
+                            want = want | f
+                            -- the key's own actions (not the ones it has only with the modifier)
+                            for a, aks in pairs(R.kbind) do
+                                if not (R.kbind_shift and R.kbind_shift[a]) then
+                                    for _, k2 in ipairs(aks) do
+                                        if k2 == k then kb_strip = kb_strip | (S.ACTION_FLAGS[R.as_kb_names[a] or ""] or 0) end
+                                    end
+                                end
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+            if want ~= 0 then
+                for _, nm in ipairs({ "SkillAdditional", "GimmickSpecial1", "GimmickSpecial2", "GliderAscent", "GliderDescent",
+                                      "Ascent", "Descent", "Job09AstralUp", "Job09AstralDown", "GimmickAction", "AttackS", "AttackL" }) do
+                    kb_strip = kb_strip | (S.ACTION_FLAGS[nm] or 0)
+                end
+                -- the aim itself stays
+                for _, nm in ipairs({ "AimHold", "JobSpecialAction", "ThrowRelease", "ShootRelease", "Shift1OnlySpecificJob" }) do
+                    kb_strip = kb_strip & ~(S.ACTION_FLAGS[nm] or 0)
+                end
+                R.aim_skill_kb = (R.aim_skill_kb or 0) + 1
+            end
+        end
         local trg_s, rel_s = want & ~A.prev, A.prev & ~want
         A.prev = want
-        if want ~= 0 or trg_s ~= 0 or rel_s ~= 0 or strip ~= 0 then
+        if want ~= 0 or trg_s ~= 0 or rel_s ~= 0 or strip ~= 0 or kb_strip ~= 0 then
             local on0 = field(state.pawn_input, "ButtonOnFlags") or 0
             local trg0 = field(state.pawn_input, "ButtonTriggerFlags") or 0
             local rel0 = field(state.pawn_input, "ButtonReleaseFlags") or 0
@@ -680,15 +724,7 @@ local function update_puppeteer_controls(is_first_frame)
                     -- Found live on a downed pawn (2026-11-15): PawnManager.getPartyPawn(chara) gives the app.Pawn,
                     -- setPawnRevive(hp, false, false) stands him up with that many health points (0.5 gave 0.5 hp),
                     -- so ask for half of his current maximum and set it again in case the first value is ignored.
-                    local pm = sdk.get_managed_singleton("app.PawnManager")
-                    local pw = pm and pm:call("getPartyPawn(app.Character, System.Boolean)", R.int_wake, false)
-                    if not pw then error("no app.Pawn for the downed character") end
-                    local hit = R.int_wake:call("get_Hit")
-                    local mx = hit:call("get_ReducedMaxHp")
-                    if type(mx) ~= "number" or mx <= 0 then mx = hit:call("get_OriginalMaxHp") or 100 end
-                    local hp = mx * (cfg.pawn_revive_health or 0.5)
-                    pw:call("setPawnRevive(System.Single, System.Boolean, System.Boolean)", hp, false, false)
-                    if (hit:call("get_Hp") or 0) < hp * 0.9 then hit:call("setHpValue(System.Single, System.Boolean)", hp, false) end
+                    R.revive_pawn(R.int_wake) -- fixes_world.lua (shared with players 2+)
                     return
                 end
                 local sc = R.int_wake:call("get_StatusConditionCtrl")
@@ -763,7 +799,7 @@ local function update_puppeteer_controls(is_first_frame)
     -- v0.9.24 interact helper. Looting, gathering, chests and talking belong to the Arisen even while a pawn is
     -- possessed, so they only work where he stands. Out of battle, pressing Interact while he is more than
     -- interact_bring_dist away brings him to the pawn (the same warp as F8); press again to interact.
-    if cfg.interact_bring and state.pawn_input and not coop.active and state.arisen_chara and state.pawn_chara then
+    if cfg.interact_bring and state.pawn_input and not R.in_coop() and state.arisen_chara and state.pawn_chara then
         local f = S.ACTION_FLAGS.Interact or 0
         local trg = field(state.pawn_input, "ButtonTriggerFlags") or 0
         local now = os.clock()

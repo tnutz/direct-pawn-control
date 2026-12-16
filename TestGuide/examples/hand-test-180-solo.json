@@ -1,0 +1,216 @@
+{
+ "id": "hand-test-180-solo",
+ "title": "Hand test 2 of 2: playing a pawn alone, and the AI Arisen",
+ "intro": "About 12 min, one player, outside town. FIRST end co-op, then press Reset Scripts in the REFramework menu: it loads the new AI Arisen. Then End. Something wrong? Press Home right then, it saves the last 30 seconds.",
+ "requires": {
+  "DirectPawnControl": "0.9.180",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_hand-test-180-solo.json",
+  "show": [
+   "who",
+   "ai"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local V=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(V and V.version)",
+   "who": "local S=require('DirectPawnControl/shared'); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off, '..(S.state.active and 'on a pawn' or 'on the Arisen') end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k..' players: P1 '..n(c.char[1])..', P2 '..n(c.char[2])..(c.ar2 and ', Arisen on another player' or '')",
+   "ai": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; if not (b and b.def and b.aim) then return 'NOT LOADED: press Reset Scripts' end; return 'loaded, aimed frames '..b.aim.n..', attacks seen '..b.def.hits..', guards '..b.def.guards..', dodges '..b.def.dodges..', stepped out '..b.def.escapes",
+   "ai_aim": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.aim.n or -1",
+   "ai_err": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.def and (b.aim.err + b.def.err) or -1",
+   "sp_air": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.n.bend > 0 and R.sp.n.air or 0",
+   "sp_grab": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.n.struggle + R.sp.n.escape",
+   "sp_throw": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.n.throw",
+   "sp_seat": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.n.cancel",
+   "sp_counter": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.n.counter",
+   "sp_err": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.sp.err"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/9 SETUP. Co-op off. Take control of the Fighter. 'ai' must say loaded. End: three goblins that can't die appear.",
+   "expect": [
+    {
+     "probe": "ai_err",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "the new AI Arisen is loaded, no errors"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "2/9 JUMP ATTACKS. On the Fighter: jump, then attack while you hold the stick, light and heavy. The drift is small. Does it feel like the Arisen's, with no sudden slide? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 18,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "sp_air",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "air steering ran"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "3/9 GRABS. Let the ogre catch your Fighter, then mash attack or push the left stick. Do you break free like the Arisen would? If it won't grab you, End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "sp_grab",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "mashing counted"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "4/9 THE AI ARISEN AIMS. Stay on the Fighter and leave the wolves to him. Does he aim his bow skills, and do they hit wolves that run? Watch for a minute. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 4,
+     "count": 3,
+     "dist": 20,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "ai_aim",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "he aimed"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "5/9 THE AI ARISEN AVOIDS HITS. Let the ogre go for him. A Magick Archer should step out of an attack. Guarding is for a Fighter Arisen and dodging for a Thief, so you won't see those now. Does he get away in time? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "ai_err",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "no errors"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "6/9 THROWING. Still on the Fighter: pick up a rock, barrel or pot. Throw it without aiming: it should go straight ahead. Then one while aiming: it should go where you look. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "sp_throw",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "a throw was handled"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "7/9 SEATS. Only if one is near: sit on a bench as the pawn, or turn a crank, then press the cancel button. Does the pawn get off? Nothing near: End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "8/9 WARRIOR COUNTER. Only if a Warrior is in the party: play the Warrior and time the counter. Does it work by your timing, not by luck? No Warrior: End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 18,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "9/9 DONE. The monsters are gone. Tell Claude the step numbers that looked wrong, then End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "sp_err",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "no errors in the pawn fixes"
+    }
+   ]
+  }
+ ]
+}

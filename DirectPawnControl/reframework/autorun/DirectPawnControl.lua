@@ -98,7 +98,7 @@
 --   release possession first; the release skips action requests when it is a teardown.
 --   Native release no longer calls :release() on the processor / lock-on objects.
 
-local VERSION = "0.9.179"
+local VERSION = "0.9.180"
 
 -- 0.9.178: the script is split into the files in reframework/autorun/DirectPawnControl/, one per part, with no
 -- change in behaviour. This file loads them in the order below, which is the order the single file ran in
@@ -108,7 +108,7 @@ local VERSION = "0.9.179"
 local MODULES = {
     "config", "helpers", "party", "brain", "hooks", "camera_hud", "native_controls", "possession", "coop", "input",
     "follow", "aim_binds", "fixes_combat", "fixes_world", "actions", "puppeteer", "testbench", "coop_players",
-    "second_pawn", "more_players", "cards", "tick", "player_feel", "coop_sound", "api", "ui"
+    "second_pawn", "more_players", "orders", "cards", "tick", "player_feel", "coop_sound", "solo_parity", "api", "ui"
 }
 -- A script reset (or a second load in the same Lua state) runs every part again instead of reusing old copies.
 for k in pairs(package.loaded) do

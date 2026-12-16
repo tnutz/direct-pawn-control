@@ -14,14 +14,20 @@ local function local_warp_arisen_near(pawn_pos)
     pcall(state.arisen_chara.call, state.arisen_chara, "warp(via.vec3, app.CharacterWarpOption)", offset_pos, nil)
 end
 
-local function warp_arisen_to_pawn()
+local function warp_arisen_to_pawn(to)
     if not (state.active and state.arisen_chara and state.pawn_chara) then return end
     -- 0.9.179-dev6: the keys are player 1's; the Arisen is player 2's character in this arrangement
     if R.cp and R.cp.on and R.cp.char and R.cp.char[2] == "arisen" then
-        R.note = { text = "The Arisen is player 2's: F8 leaves him where he is", t_end = os.clock() + 3.0 }
+        if R.regroup then -- dev39: split screen: player 1 goes to him instead
+            local okr, took = pcall(R.regroup, state.pawn_chara, true)
+            if okr and took then return end
+        end
+        R.note = { text = "The Arisen is player " .. R.person(2) .. "'s: F8 leaves him where he is", t_end = os.clock() + 3.0 }
         return
     end
-    local pawn_xf = call(state.pawn_chara, "get_Transform")
+    if type(to) ~= "userdata" and type(to) ~= "table" then to = nil end
+    if not to and R.ord then R.ord.ar = nil end -- player 1 fetches him: he follows player 1 again
+    local pawn_xf = call(to or state.pawn_chara, "get_Transform") -- to: the player he follows (dev45)
     local pawn_pos = pawn_xf and call(pawn_xf, "get_Position")
     if not pawn_pos then return end
     -- safeWarp takes a via.Position = UNIVERSAL (double) position. Passing get_Position() (float vec3)
@@ -71,6 +77,7 @@ local function cmd_flags()
         if n == "wait" or n == "pawnwait" or n == "order_wait" then c.wait = flag end
         if n == "come" or n == "pawncome" or n == "order_come" then c.come = flag end
         if n == "help" or n == "pawnhelp" or n == "order_help" then c.help = flag end
+        if n == "go" or n == "pawngo" or n == "order_go" then c.go = flag end
     end
     log_msg(string.format("Pawn command flags: wait=%s come=%s help=%s", tostring(c.wait), tostring(c.come), tostring(c.help)))
     CMD_FLAG_CACHE = c
@@ -83,14 +90,27 @@ local function update_arisen_stay()
     if not c then return end
     -- v0.9.98: while a D-pad direction the mod owns is held, keep the order's press back; a tap gets it on release
     if cfg.pad_hold_select and not coop.active then
-        local mask = (c.wait or 0) | (c.come or 0) | (c.help or 0)
+        local mask = (c.wait or 0) | (c.come or 0) | (c.help or 0) | (c.go or 0)
         if R.dpad_dir(S.pad_buttons or 0) or (R.dh and R.dh.fired) then
-            R.dh_cmd = (R.dh_cmd or 0) | (trg & mask)
-            trg = trg & ~mask
+            R.ord_kh = nil
+            R.dh_cmd = (R.dh_cmd or 0) | (trg & mask) | (R.cmd_late or 0)
+            trg, R.cmd_late = trg & ~mask, nil
+        else
+            -- dev30: the press can reach the pawn a frame before the D-pad itself is read (seen live: a hold on up also gave Go)
+            local late = R.cmd_late or 0
+            R.cmd_late = (trg & mask) ~= 0 and (trg & mask) or nil
+            trg = (trg & ~mask) | late
+            if R.ord_keys then trg = R.ord_keys(c, trg, state.last_on_flags or 0) end -- dev44: keyboard holds
         end
         if R.cmd_replay then trg, R.cmd_replay = trg | R.cmd_replay, nil end
     end
     if trg == 0 then return end
+    -- 0.9.180-dev30: the game's order controller listens to the Arisen's buttons, and his brain presses those while you
+    -- play a pawn: your pawn gives the order herself (the game already plays her gesture)
+    for k, order in pairs({ come = 1, go = 2, help = 3, wait = 4 }) do
+        if c[k] and (trg & c[k]) ~= 0 then R.ord_give(state.pawn_chara, order, "player 1", { native_gesture = true }) end
+    end
+    if R.ar_is_played() then return end -- dev53: somebody plays him: the orders are for the pawns
     -- v0.9.64: the Help order asks a caster Arisen to come and heal the possessed pawn now
     if c.help and (trg & c.help) ~= 0 and brain.style == "caster" and cfg.arisen_brain_heal then
         brain.help_until = os.clock() + 20.0
@@ -118,8 +138,14 @@ local function update_arisen_tether()
     if coop.active then return end -- player 1 drives the Arisen
     verify_last_warp()
     update_arisen_stay()
+    -- 0.9.180-dev53 (found headless, and in a log of 2026-12-14, where player 1 was warped from 44 m away): with player 2 or 3 on the Arisen this leash pulled player 1 to him past 35 m. Players go back to
+    -- each other only when they ask.
+
+    if R.ar_is_played() then state.far_since_t = nil; return end
     local axf = call(state.arisen_chara, "get_Transform")
-    local pxf = call(state.pawn_chara, "get_Transform")
+    local lead, called = state.pawn_chara, false
+    if R.ar_lead then lead, called = R.ar_lead() end -- dev45: the player who called him last
+    local pxf = call(lead, "get_Transform")
     local apos = axf and call(axf, "get_Position")
     local ppos = pxf and call(pxf, "get_Position")
     if not (apos and ppos) then return end
@@ -144,11 +170,13 @@ local function update_arisen_tether()
     local too_far = warp_d > 0 and (dist_xz > warp_d or (math.abs(dy) > 25.0 and not state.arisen_stay))
     if too_far then
         state.far_since_t = state.far_since_t or now
-        if (now - state.far_since_t) >= (cfg.arisen_warp_delay or 1.0) and now >= state.next_auto_warp_t then
+        local wait = cfg.arisen_warp_delay or 1.0
+        if R.ar_seen and R.ar_seen(lead) then wait = 6.0 end -- dev45: another player is looking on: let him run first
+        if (now - state.far_since_t) >= wait and now >= state.next_auto_warp_t then
             state.next_auto_warp_t = now + (cfg.arisen_warp_cooldown or 4.0)
             state.far_since_t = nil
             log_msg(string.format("Auto-warping Arisen (dist %.1fm, dy %.1fm)", dist_xz, dy))
-            warp_arisen_to_pawn()
+            warp_arisen_to_pawn(lead)
         end
         return
     end
@@ -159,7 +187,7 @@ local function update_arisen_tether()
     local arisen_sel = call(state.arisen_chara, "get_HumanActionSelector")
     if not arisen_sel then return end
 
-    if dist_xz > cfg.arisen_follow_dist then
+    if dist_xz > (called and 3.0 or cfg.arisen_follow_dist) then
         local angle_rad = math.atan(dx, dz)
         local angle_deg = math.deg(angle_rad)
         call(state.arisen_chara, "set_TargetMoveAngleDeg(System.Single)", angle_deg)

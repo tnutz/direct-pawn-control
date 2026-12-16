@@ -1,7 +1,7 @@
 {
  "id": "spell-rings-6",
  "title": "Spell rings for a played Mage, main-thread version (dev14)",
- "intro": "About 4 min. the Mage pawn (Mage). Co-op off. Spawns three still goblins and removes them at the end. The on/off switch is not saved.",
+ "intro": "About 4 min. Needs a Mage pawn. Co-op off. Spawns three still goblins and removes them at the end. The on/off switch is not saved.",
  "requires": {
   "DirectPawnControl": "0.9.179-dev14",
   "TestGuide": "2.7"

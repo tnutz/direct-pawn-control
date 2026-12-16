@@ -18,7 +18,10 @@ R.API_FEATURES = { events = true, claims = true, overrides = true, players = tru
     players_n = true, characters = true, -- 1.1 (0.9.172): players 3+, characters offered by other mods
     control = true, -- 1.2 (0.9.173): possess / release_pawn
     views = true, -- 1.3 (0.9.177-dev37): set_view_turn / view_axes, for split-screen mods
-    proc_angles = true } -- 0.9.179-dev27: set_view_turn's processor_angles (the provider turns the game's camera angle)
+    proc_angles = true, -- 0.9.179-dev27: set_view_turn's processor_angles (the provider turns the game's camera angle)
+    aim_state = true, -- 0.9.180-dev4: aiming(p): player p holds a bow aim (split screen frames that view like the aim camera)
+    regroup = true, -- 0.9.180-dev39: set_regroup / regroup_hint (split screen: a far player goes back to the others when they ask to)
+    aim_setting = true } -- 0.9.180-dev17: aim_setting(p): the game's aim camera setting player p's character would get now
 -- 1.3: a split-screen mod gives each player their own view. The game moves a character relative to the main
 -- camera, so DPC turns that player's left stick by the angle the mod returns (their view's yaw minus the main
 -- view's yaw, radians). One provider; R.view_turn = { fn, mod, n, err }.
@@ -33,11 +36,92 @@ end
 -- dev39: every player's view ({ player, x, y, w, h (pixels), pos, rot (quaternion), fov, vertical, aspect, fwd }) from
 -- a split-screen mod, so DPC's bars and cards go into the right view (first split test: they bled across)
 R.view_list = nil
+R.gyro_dev = function(p)
+    local t = R.tp or {}
+    local want
+    if t.swapped and t.p1 and t.p2 then want = p == 1 and t.p2 or (p == 2 and t.p1 or nil)
+    elseif p == 1 then want = t.p1
+    elseif p == 2 then want = t.p2
+    else local sl = R.np and R.np.slots and R.np.slots[p]; want = sl and sl.dev end
+    if want and want ~= R.KB_ADDR then -- (p is a seat, as everywhere inside DPC)
+        for _, d in ipairs(R.tp_devs()) do if d:get_address() == want then return d end end
+        return nil
+    end
+    if p == 2 and not want and not cfg.coop_two_pads and S.pad_device_ok then -- one controller: the active one
+        local m = sdk.get_managed_singleton("app.UserPadManager")
+        local u = m and m:call("get_ActiveUserPad")
+        return u and u:call("getDevice")
+    end
+    return nil
+end
+R.gyro_rate = {}
+R.gyro_opts = function()
+    local G, now = R.gyro_rate, os.clock()
+    if G.t and now - G.t < 1.0 then return G.on and G or nil end
+    G.t, G.on = now, false
+    local function val(h) return h:get_field("_CurrentValueModel"):get_field("_Value") end
+    local um = sdk.get_managed_singleton("app.UserPadManager")
+    if val(um:get_field("MotionSensorHandle")) ~= true then return nil end
+    local op, inp = um:call("get_OtherPadParam"), state.arisen_input
+    if not (op and inp) then return nil end
+    local function rate(list, h)
+        local l, i = op:get_field(list), val(inp:get_field(h))
+        return l:call("get_Item", math.max(0, math.min(l:call("get_Count") - 1, i)))
+    end
+    G.h = rate("GyroAngularRateHorizontal", "MotionSensorHorizontalSensitivityHandle")
+    G.v = rate("GyroAngularRateVertical", "MotionSensorVerticalSensitivityHandle")
+    G.on = true
+    return G
+end
+R.gyro_of = function(p)
+    if cfg.coop_gyro_view == false then return nil end
+    local ok, y, x = pcall(function()
+        local G = R.gyro_opts()
+        local d = G and R.gyro_dev(p)
+        if not d then return nil end
+        local w, q = d:call("get_AngularVelocity"), d:call("get_Orientation")
+        local _, wy = R.qrot({ q.x, q.y, q.z, q.w }, w.x, w.y, w.z)
+        local yaw, pitch = wy * G.h, w.x * G.v
+        if math.abs(yaw) <= 0.01 then yaw = 0.0 end
+        if math.abs(pitch) <= 0.01 then pitch = 0.0 end
+        return yaw, pitch
+    end)
+    if not ok then R.gyro_err = tostring(y); return nil end
+    return y, x
+end
+-- 0.9.180-dev37 (reported: gyro aim felt faster in split screen than solo): the game re-centres the pad as each aim
+-- starts (UserInput.resetGyroOrientation, from PlayerInputProcessor.processAimAction and, for a spell, update): the way he holds it
+-- then is level. Only the Arisen's own input does that, so here the part about the up axis went by the room's up: the whole of a
+-- turn counted, where the game counts the cosine of the pad's tilt (0.71 of it held at 45 degrees). The caller says when an aim starts.
+R.gyro_reset = function(p)
+    if cfg.coop_gyro_view == false then return false end
+    local ok, r = pcall(function()
+        local d = R.gyro_opts() and R.gyro_dev(p)
+        if not d then return false end
+        d:call("resetOrientation")
+        R.gyro_resets = (R.gyro_resets or 0) + 1
+        return true
+    end)
+    if not ok then R.gyro_err = "reset: " .. tostring(r); return false end
+    return r
+end
 R.views_now = function()
     local vl = R.view_list
     if not vl then return nil end
     local ok, list = pcall(vl.fn)
-    if ok and type(list) == "table" and #list > 0 then return list end
+    if ok and type(list) == "table" and #list > 0 then
+        if not next(R.seats) then return list end
+        -- dev51: the split-screen mod counts people, DPC seats
+        local out = {}
+        for i, v in ipairs(list) do
+            local c = {}
+            for k, x in pairs(v) do c[k] = x end
+            local num = v.player -- a number
+            c.player = R.seat_of(num)
+            out[i] = c
+        end
+        return out
+    end
     return nil
 end
 R.view_of = function(list, pn)
@@ -49,7 +133,7 @@ R.qrot = function(q, x, y, z)
     local tx, ty, tz = 2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)
     return x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)
 end
--- a world point in one view, or nil when it is behind the camera or outside the view
+-- a world point in one view, or nil when it is behind the camera or outside the view; third: pixels a metre covers there
 R.vproj = function(v, x, y, z)
     local fw = v.fwd or -1
     local fx, fy, fz = R.qrot(v.rot, 0, 0, fw)
@@ -64,7 +148,7 @@ R.vproj = function(v, x, y, z)
     local nx = (dx * rx + dy * ry + dz * rz) / (zc * th)
     local ny = (dx * ux + dy * uy + dz * uz) / (zc * tv)
     if math.abs(nx) > 1.0 or math.abs(ny) > 1.0 then return nil end
-    return v.x + (nx + 1) * 0.5 * v.w, v.y + (1 - ny) * 0.5 * v.h
+    return v.x + (nx + 1) * 0.5 * v.w, v.y + (1 - ny) * 0.5 * v.h, 0.5 * v.h / (zc * tv)
 end
 -- dev40: while a split-screen mod draws several views the game's primary camera can be one of the extra views
 -- (seen: UserEditCamera, then BgCamera). DPC's own camera reads use the main camera then.
@@ -128,7 +212,8 @@ R.api_reg = function(kind, what, fn, opts)
     R.api.regs[#R.api.regs + 1] = reg
     return reg
 end
-R.api_fire = function(ev, payload)
+R.api_fire = function(ev, payload) -- payload.player: the seat; listeners get the person (dev51)
+    if payload and payload.player and next(R.seats) then payload.player = R.person(payload.player) end
     local list = R.api.on[ev]
     if not list then return end
     for _, reg in ipairs(list) do R.api_run(reg, payload or {}) end
@@ -153,6 +238,20 @@ R.api_claimed = function(res)
     return c ~= nil and not c.off and not c.disabled
 end
 
+-- 0.9.180-dev54 who sits where, asked in one place, because solo, split screen and shared screen have different rules. coop.active only says "the classic arrangement": it is false while player 1 is on a pawn
+-- in the other one, and true with player 1 on a pawn and player 2 on the Arisen. Never use it for any of these questions:
+
+R.in_coop = function() return coop.active == true or (R.cp ~= nil and R.cp.on == true) end -- more than one player (any arrangement)
+R.p1_on_pawn = function() -- the main played pawn (state.pawn_chara) is player 1's: alone, both on pawns, or player 2+ on the Arisen
+    if not (state.active and state.pawn_chara) then return false end
+    return not coop.active or (R.cp ~= nil and R.cp.on == true and R.cp.arisen_side == 2)
+end
+R.ar_is_played = function() -- somebody sits on the Arisen while a pawn is played too (false: he is on his own)
+    return state.active == true and (coop.active == true or (R.cp ~= nil and R.cp.on == true and R.cp.ar2 == true))
+end
+R.main_seat = function() return R.p1_on_pawn() and 1 or 2 end -- whose the main played pawn is
+-- split screen: every player has a camera, so the game's own pick from it is the target, as alone (no DPC targets, flicks or R3 picks)
+R.own_view_aim = function() return cfg.split_game_target ~= false and R.views_on() end
 -- players: who controls whom. Single player: player 1 plays the Arisen, or the pawn while one is played.
 -- Co-op: player 1 the Arisen, player 2 the pawn.
 R.players = function()
@@ -181,7 +280,7 @@ R.api_char_info = function(ch)
     if np_sl then -- 0.9.172: players 3+
         info.name, info.job, info.slot = np_sl.name, np_sl.job, np_sl.idx
         info.job_name, info.is_main_pawn, info.is_arisen = JOB_NAMES[np_sl.job], np_sl.idx == 0, false
-        info.player = np_sl.player
+        info.player = R.person(np_sl.player)
     elseif R.s2 and R.s2.active and ch:get_address() == (R.s2.chara_addr or -1) then -- v0.9.171: player 2's second pawn
         info.name, info.job, info.slot = R.s2.name, R.s2.job, R.s2.idx
         info.job_name, info.is_main_pawn, info.is_arisen = JOB_NAMES[R.s2.job], R.s2.idx == 0, false
@@ -210,26 +309,27 @@ R.api_build = function()
             active = state.active == true,
             played = state.active and R.api_char_info(state.pawn_chara) or nil,
             arisen = { name = ar_info and ar_info.name, job = ar_info and ar_info.job, chara = ar, ai_on = brain.on == true },
-            coop = { active = coop.active == true or (R.cp and R.cp.on) == true, two_pads = R.tp_on() == true,
+            coop = { active = coop.active == true or (R.cp and R.cp.on) == true, two_pads = R.tp_both() == true,
                      players = (function()
                          local t = {}
-                         for i, c in pairs(pl) do t[i] = R.api_char_info(c) end
+                         for i, c in pairs(pl) do t[R.person(i)] = R.api_char_info(c) end
                          return t
                      end)() },
             transition = { running = R.cine ~= nil, style = cfg.switch_cine_profile },
         }
     end
-    api.played = function(p) return R.players()[p or 1] end
+    api.played = function(p) return R.players()[R.seat_of(p or 1)] end
     -- 1.1: every player: { player, chara, info, controller_lost }, in player order
     api.players = function()
         local out = {}
         local pl = R.players()
         local ns = {}
-        for i in pairs(pl) do ns[#ns + 1] = i end
+        for i in pairs(pl) do ns[#ns + 1] = R.person(i) end
         table.sort(ns)
-        for _, i in ipairs(ns) do
+        for _, p in ipairs(ns) do
+            local i = R.seat_of(p)
             local sl = R.np and R.np.slots[i]
-            out[#out + 1] = { player = i, chara = pl[i], info = R.api_char_info(pl[i]), controller_lost = (sl and sl.pad_lost ~= nil) or false }
+            out[#out + 1] = { player = p, chara = pl[i], info = R.api_char_info(pl[i]), controller_lost = (sl and sl.pad_lost ~= nil) or false }
         end
         return out
     end
@@ -254,10 +354,47 @@ R.api_build = function()
     api.player_of = function(ch)
         if not ch then return nil end
         local a = ch:get_address()
-        for i, c in pairs(R.players()) do if c and c:get_address() == a then return i end end
+        for i, c in pairs(R.players()) do if c and c:get_address() == a then return R.person(i) end end
         return nil
     end
     api.is_played = function(ch) return api.player_of(ch) ~= nil end
+    -- 0.9.180-dev4: true while player p's character (Archer or Magick Archer) holds the bow aim (R.aim_held_of: the aim
+    -- button, kept through the shot it fires), else false
+    api.aiming = function(p)
+        local ch = R.players()[R.seat_of(p or 1)]
+        if not (ch and R.aim_held_of) then return false end
+        local ok, v = pcall(R.aim_held_of, ch)
+        return ok and v == true
+    end
+    -- 0.9.180-dev17 (split = solo for casters): the name of the game's aim camera setting (AimCameraController
+    -- _AimSettings, by its condition's type name) that player p's character would get were she the Arisen alone, or
+    -- nil. "DrawBow" while a bow aim is held (as aiming(p)), "Job02FullBend" / "Job02MeteorShot" / ... in those skills; "PreparingSpell" while a Mage / Sorcerer chants or holds a
+    -- skill spell (EachTempStatus bit 37 or the JobMagic_CS Prepare / Ready nodes); "FireStorm" while Flagration burns
+    -- (CastFirestorm). The same rule R.aim_tick uses for player 1's played caster (0.9.180-dev16).
+    api.aim_setting = function(p)
+        local ch = R.players()[R.seat_of(p or 1)]
+        if not ch then return nil end
+        if api.aiming(p) then
+            -- the bow skill's own setting, by the same node names as player 1's aim camera (R.AIM_BY_NODE)
+            local okn, _, up = pcall(S.node_names, ch)
+            if okn and type(up) == "string" then
+                for _, m in ipairs({ "FullBend", "BodyBinder", "MeteorShot", "RandomShot", "FullBlast", "HeavyRain" }) do
+                    if up:find(m, 1, true) then return "Job02" .. m end
+                end
+            end
+            return "DrawBow"
+        end
+        local ok, name = pcall(function()
+            local _, up = S.node_names(ch)
+            if type(up) ~= "string" or not up:find("JobMagic_CS", 1, true) then return nil end
+            if up:find("CastFirestorm", 1, true) then return "FireStorm" end
+            local ts = ch:get_field("<EachTempStatus>k__BackingField")
+            local d = ts and ((ts:get_field("Data") or 0) | (ts:get_field("PrevData") or 0)) or 0
+            if ((d >> 37) & 1) ~= 0 or up:find("Prepare", 1, true) or up:find("Ready", 1, true) then return "PreparingSpell" end
+            return nil
+        end)
+        return ok and name or nil
+    end
     -- 1.3: fn(chara) -> radians to turn that character's player's left stick, or nil. nil fn removes it.
     api.set_view_turn = function(fn, opts)
         opts = type(opts) == "table" and opts or {}
@@ -278,8 +415,41 @@ R.api_build = function()
         R.view_list = { fn = fn, mod = tostring(opts.mod or "a mod") }
         return true
     end
+    -- 0.9.180-dev26 (reported: player 2 had no gyro aim in split screen): gyro(p) = how far player p's controller turned,
+    -- for his own view: yaw (left is +) and pitch (up is +) in degrees per 1/60 s, with the game's motion sensor option and
+    -- its two sensitivity steps. nil = off, no controller, or no motion sensor. The game's own sum, read from DD2.exe:
+    -- UserInput.getGyroAngularVelocity turns the pad's AngularVelocity by its Orientation and takes the part about the up
+    -- axis as yaw and the pad's own x axis as pitch, x OtherPadParam's rate for the step; RotateCameraControllerBase.
+    -- updateRotation adds that many degrees a frame x the aim setting's GyroSensitivity (parts of 0.01 or less dropped).
+    -- The game does that for its one active pad and its one camera; coop_no_gyro keeps it off the Arisen in co-op.
+    api.gyro = function(p) return R.gyro_of(R.seat_of(p)) end
+    api.gyro_reset = function(p) return R.gyro_reset(R.seat_of(p)) end -- dev37: player p starts an aim: how he holds the pad now is level
+    -- 0.9.180-dev39, an easy teleport back for a player far from the others (an option, never forced): fn(chara, always) -> true when it takes that
+    -- character back to the others. Asked when a player on a pawn holds D-pad down (always = false: only when far) or player 1
+    -- presses the F8 key while the Arisen is player 2's (always = true). nil removes it.
+    api.set_regroup = function(fn)
+        if fn ~= nil and type(fn) ~= "function" then return nil, "expected a function" end
+        R.regroup = fn
+        return true
+    end
+    -- what player p presses for it, or nil when their controls have nothing for it
+    api.regroup_hint = function(p)
+        if p == 1 then
+            local kb = R.p1_kb_only and R.p1_kb_only()
+            if not kb then
+                pcall(function() kb = sdk.get_managed_singleton("app.UserInputManager"):call("get_HIDInputMode") == 1 end)
+            end
+            if kb then
+                local k = cfg.hotkeys_on ~= false and cfg.keys.warp_arisen or 0
+                return k ~= 0 and R.key_label("warp_arisen") or nil
+            end
+        end
+        return cfg.order_holds ~= false and (cfg.coop_dpad_orders or 2) == 2 and "Hold D-pad down" or nil
+    end
+    api.text = function(...) return R.vt(...) end -- 0.9.180-dev35: (text, x, y, size, align, colour), the size in pixels
+    api.player_color = function(p) return R.player_abgr(R.seat_of(p)) end -- 0.9.180-dev29: that player's marker colour, 0xAABBGGRR
     api.view_axes = function(p)
-        p = p or 1
+        p = R.seat_of(p or 1) -- dev51: the seat whose controller they hold
         local t = R.tp or {}
         local function by_addr(a)
             if not a or a == R.KB_ADDR then return nil end
@@ -299,10 +469,14 @@ R.api_build = function()
             -- one controller, player 1 on the keyboard: the game's merged pad is player 2's
             -- dev40: not in two-controller co-op while player 2 has not claimed one yet (L3 + R3): the split test
             -- turned his view with the merged pad while his character could not move
-            if R.tp_kb and R.tp_kb() and not cfg.coop_two_pads then
-                local gs, gt = sdk.get_native_singleton("via.hid.GamePad"), sdk.find_type_definition("via.hid.GamePad")
-                local ok, pad = pcall(sdk.call_native_func, gs, gt, "get_MergedDevice")
-                if ok and pad then return R.tp_read(pad) end
+            -- 0.9.180-dev10 (the tester on the main test PC: one controller, two controllers off, player 1 not on the keyboard: player 2 had no camera control): without two controllers DPC's pad read (poll_pad: the merged
+            -- pad, or the robot) drives player 2's character whoever player 1 is, so the same read turns player 2's
+            -- view. dev36-dev9 answered this only with player 1 on the keyboard, so his body moved and his view did not.
+
+            if not cfg.coop_two_pads then
+                if not S.pad_device_ok then return nil end
+                return { b = S.pad_buttons or 0, lx = S.pad_stick_x or 0.0, ly = S.pad_stick_y or 0.0,
+                    rx = S.pad_stick_rx or 0.0, ry = S.pad_stick_ry or 0.0 }
             end
             return nil
         end
@@ -322,7 +496,7 @@ R.api_build = function()
         if not okp then return out end
         for _, e in ipairs(party) do
             local who = "ai"
-            for i, c in pairs(pl) do if c and e.chara and c:get_address() == e.chara:get_address() then who = "player" .. i end end
+            for i, c in pairs(pl) do if c and e.chara and c:get_address() == e.chara:get_address() then who = "player" .. R.person(i) end end
             out[#out + 1] = { slot = e.idx, name = e.name, job = e.job, job_name = e.job_name, chara = e.chara, controlled_by = who }
         end
         return out
@@ -517,6 +691,7 @@ R.loot_hooks_install = function() -- a function, not a do-block: the main chunk 
             if m then
                 local at = h[2]
                 pcall(sdk.hook, m, function(args)
+                    if R.got_note then pcall(R.got_note, sdk.to_int64(args[3]) & 0xFFFFFFFF, sdk.to_int64(args[4]) & 0xFFFFFFFF, sdk.to_int64(args[at]) & 0xFFFFFFFF) end -- dev25
                     local w = R.loot_win
                     if not w or os.clock() > w.t_end or not w.pawn_id or not w.ar_id then return end
                     if (sdk.to_int64(args[at]) & 0xFFFFFFFF) ~= w.pawn_id then return end
@@ -664,6 +839,7 @@ re.on_script_reset(function()
     if state.active then
         pcall(release_possession, "script reset")
     end
+    pcall(R.ord_free) -- 0.9.180-dev40: the pawns' own warp rule is the game's again
     pcall(R.cine_stop) -- v0.9.169: game speed and glow back to normal
     pcall(function()
         if R.nodie_on then sdk.get_managed_singleton("app.CharacterManager"):call("get_ManualPlayer"):call("get_Hit"):call("set_IsNoDie", false) end

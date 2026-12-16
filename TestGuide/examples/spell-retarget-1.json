@@ -1,7 +1,7 @@
 {
  "id": "spell-retarget-1",
  "title": "Moving the spell ring while chanting: Arisen vs played Mage (recording only)",
- "intro": "About 5 min. Needs your Sorcerer Arisen and the Mage pawn (Mage) in the party. Co-op off. Changes nothing; records which lock-on code runs and which target is locked. Spawns three still goblins and removes them at the end.",
+ "intro": "About 5 min. Needs your Sorcerer Arisen and a Mage pawn in the party. Co-op off. Changes nothing; records which lock-on code runs and which target is locked. Spawns three still goblins and removes them at the end.",
  "requires": {
   "DirectPawnControl": "0.9.179-dev11",
   "TestGuide": "2.7"
@@ -60,7 +60,7 @@
   {
    "wait": true,
    "each_frame": "if not _G.LO_PLAN then _G.LO_PLAN = true\n  _G.LO = _G.LO or { n = {} }\n  local L = _G.LO\n  L.n = L.n or {}\n  if not L.hooked then L.hooked = true\n    local list = { {\"app.LockOnController\",\"updateLockOn\"}, {\"app.LockOnController\",\"findAndSetTarget\"}, {\"app.LockOnController\",\"setTarget\"},\n      {\"app.PlayerInputProcessorDetail\",\"updateLockOn\"}, {\"app.Job03InputProcessor\",\"updateBoonLockOn\"},\n      {\"app.Job03InputProcessor\",\"setLockOnUpdateTypeForPrepareSpell\"}, {\"app.JobMagicUserInputProcessor\",\"updateLockOnForNormalShot\"},\n      {\"app.Job03InputProcessor\",\"requestLocomotion\"}, {\"app.Job06InputProcessor\",\"requestLocomotion\"} }\n    for _, e in ipairs(list) do\n      local td = sdk.find_type_definition(e[1]); local m = td and td:get_method(e[2])\n      if m then local k = e[1]:gsub(\"app%.\", \"\") .. \".\" .. e[2]\n        sdk.hook(m, function() L.n[k] = (L.n[k] or 0) + 1 end, function(r) return r end) end\n    end\n  end\nend",
-   "text": "4/5 the Mage pawn: exactly the same: chant High Flagration, try to MOVE THE RING to another goblin while chanting (same stick / mouse as with the Arisen), let it fire. Twice. Then Focused Bolt once, also trying to move it. End."
+   "text": "4/5 THE MAGE PAWN: exactly the same: chant High Flagration, try to MOVE THE RING to another goblin while chanting (same stick / mouse as with the Arisen), let it fire. Twice. Then Focused Bolt once, also trying to move it. End."
   },
   {
    "wait": true,

@@ -288,6 +288,11 @@ end
 R.glows_timed = {}
 R.glow_for = function(chara, name, secs)
     if not chara or not name or name == "" then return end
+    -- 0.9.180-dev12: the same light already timed on this character is extended, never requested a second time
+    local a, t_end = chara:get_address(), os.clock() + (secs or cfg.switch_cine_glow_s or 1.8)
+    for _, g in ipairs(R.glows_timed) do
+        if g.name == name and g.chara:get_address() == a then g.t_end = math.max(g.t_end, t_end); return end
+    end
     R.cine_glow(chara, name, true)
     R.glows_timed[#R.glows_timed + 1] = { chara = chara, name = name, t_end = os.clock() + (secs or cfg.switch_cine_glow_s or 1.8) }
 end
@@ -301,7 +306,7 @@ R.pglow = {}
 -- dev45: the kept glow per player: the "keep glowing" tick for everyone, then each player's own tick under it
 R.glow_keep_for = function(n)
     if not cfg.coop_glow_split and R.views_now and R.views_now() then return false end -- dev56 / dev57: no kept glow in split screen
-    return cfg.coop_glow_keep == true and (cfg.coop_glow_keep_p or {})["p" .. n] ~= false
+    return cfg.coop_glow_keep == true and (cfg.coop_glow_keep_p or {})["p" .. R.person(n)] ~= false
 end
 R.pglow_now = function()
     local cur = {}
@@ -368,7 +373,8 @@ R.pglow_tick = function()
         end
     end
 end
-re.on_frame(function() pcall(R.pglow_tick) end)
+-- 0.9.180-dev12: on the game thread (LockScene), not re.on_frame; see the note at R.glows_timed's expiry below
+pcall(re.on_pre_application_entry, "LockScene", function() pcall(R.pglow_tick) end)
 re.on_script_reset(function() for _, g in pairs(R.pglow) do if g.kept then pcall(R.cine_glow, g.chara, g.name, false) end end end)
 -- 0.9.173-dev1: the Preview button beside each player's colour. Not on a character already lit in that light (the
 -- preview's end would put the kept glow out too).
@@ -386,7 +392,14 @@ end
 R.leave_glow = function(chara)
     if cfg.coop_leave_glow and cfg.coop_leave_glow ~= "" then pcall(R.glow_for, chara, cfg.coop_leave_glow) end
 end
-re.on_frame(function()
+-- 0.9.180-dev12 (reported on the main test PC: a crash while player 1 switched characters with F6; the bot's switch lab
+-- crashed the same way at the 22nd F6 switch 0.6 s apart): both access violations at DD2.exe+0x53661d9 under
+-- app.MaterialInterpolation.lateUpdate -> updateMatarial -> updateNext, 0.13-0.17 s after a switch. The game's rim
+-- lights (MaterialInterpolationRequestManager requestMaterialMode / finishMaterialMode) were requested and finished
+-- from re.on_frame (the join / kept glows, these timed ones), which is not in step with the game's update, so a
+-- request could land while the game's worker walked that list. They now run before the game's scene update
+-- (LockScene), and a light already timed on a character is extended instead of requested again.
+pcall(re.on_pre_application_entry, "LockScene", function()
     local now = os.clock()
     for i = #R.glows_timed, 1, -1 do
         local g = R.glows_timed[i]
@@ -542,7 +555,7 @@ R.cine_install = function()
         return retval
     end)
 end
-re.on_frame(function() local g = R.cine_glowing; if g and os.clock() >= g.t_end then R.cine_glow_off() end end)
+pcall(re.on_pre_application_entry, "LockScene", function() local g = R.cine_glowing; if g and os.clock() >= g.t_end then R.cine_glow_off() end end) -- dev12: game thread
 
 local function release_possession(reason)
     if not state.active then return end
@@ -628,7 +641,7 @@ local function release_possession(reason)
     if state.arisen_go and not (teardown and (reason:find("arisen") or reason:find("Manager"))) then
         -- 0.9.178-dev3: no transition on a cutscene or Ferrystone release either (the game's own direction has the
         -- camera, and the slow motion wrote to characters the Ferrystone teleport moves and the area unload frees)
-        local quiet = teardown or reason == "loading" or reason == "script reset" or tostring(reason):find("^cutscene") ~= nil
+        local quiet = teardown or R.retake or reason == "loading" or reason == "script reset" or tostring(reason):find("^cutscene") ~= nil
             or (R.ferry_on and R.ferry_on())
         if not quiet then R.cine_begin(state.arisen_chara) else R.cine_stop() end -- v0.9.169
         attach_camera_to(state.arisen_go)
@@ -899,20 +912,21 @@ local function start_possession(target_pawn_idx)
     if not entry then entry = party[1] end
     if R.s2 and R.s2.active and entry.idx == R.s2.idx then -- v0.9.171: player 2 plays that pawn
         log_msg("Cannot possess " .. tostring(entry.name) .. ": player 2 plays it")
-        R.note = { text = tostring(entry.name) .. " is player 2's", t_end = os.clock() + 2.0 }
+        R.note = { text = tostring(entry.name) .. " is player " .. R.person(2) .. "'s", t_end = os.clock() + 2.0 }
         return false
     end
     if R.np then -- 0.9.172: players 3+
         for n, sl in pairs(R.np.slots) do
             if sl.active and sl.idx == entry.idx then
                 log_msg("Cannot possess " .. tostring(entry.name) .. ": player " .. n .. " plays it")
-                R.note = { text = tostring(entry.name) .. " is player " .. n .. "'s", t_end = os.clock() + 2.0 }
+                R.note = { text = tostring(entry.name) .. " is player " .. R.person(n) .. "'s", t_end = os.clock() + 2.0 }
                 return false
             end
         end
     end
 
-    if call(entry.chara, "get_IsDead") or call(entry.chara, "get_IsDown") then
+    local downed = R.down_take(entry.chara) -- dev60: the seats are rearranged around a player who is down
+    if not downed and (call(entry.chara, "get_IsDead") or call(entry.chara, "get_IsDown")) then
         log_msg("Cannot possess " .. entry.name .. ": Pawn is currently downed/dead.")
         return false
     end
@@ -940,7 +954,7 @@ local function start_possession(target_pawn_idx)
     local arisen_pip = call(arisen, "get_InputProcessor")
     local arisen_input = call(arisen, "get_Input")
     local arisen_player_comp = call(cm, "get_ManualPlayerPlayer")
-    local arisen_lockon_ctrl = arisen_player_comp and (call(arisen_player_comp, "get_LockOnCtrl") or field(arisen_player_comp, "<LockOnCtrl>k__BackingField"))
+    local arisen_lockon_ctrl = arisen_player_comp and (R.player_lock(arisen_player_comp) or field(arisen_player_comp, "<LockOnCtrl>k__BackingField"))
 
     local pawn_chara = entry.chara
     local pawn_human = entry.human
@@ -1018,7 +1032,7 @@ local function start_possession(target_pawn_idx)
     end
 
     -- 1. Suppress Pawn AI & Navigation (soft flags only)
-    if cfg.sub_suppress_ai then
+    if cfg.sub_suppress_ai and not downed then
         write_trace("start_possession: set_pawn_ai_suppressed")
         set_pawn_ai_suppressed(pawn_chara, entry.pawn, true, true)
     end
@@ -1027,7 +1041,7 @@ local function start_possession(target_pawn_idx)
     -- when the game allows it, drop him to idle. Each step is the game's own call and is skipped on error.
     R.ping = nil -- v0.9.112: the selection arrow goes the moment a character is taken over
     if R.dev then R.tk = { t0 = os.clock(), next = 0, log = {} } end
-    if cfg.possess_interrupt_ai then R.guide_t0 = nil; R.guide_stop(pawn_chara, entry.name); R.interrupt_ai(pawn_chara, entry.name, true) end
+    if cfg.possess_interrupt_ai and not downed then R.guide_t0 = nil; R.guide_stop(pawn_chara, entry.name); R.interrupt_ai(pawn_chara, entry.name, true) end
 
     -- 2. Apply selected Control Mode
     write_trace("start_possession: apply control_mode", tostring(cfg.control_mode))
@@ -1046,7 +1060,7 @@ local function start_possession(target_pawn_idx)
     -- 3. Attach Camera to Pawn
     if cfg.sub_camera_attach then
         write_trace("start_possession: attach_camera_to")
-        R.cine_begin(pawn_chara) -- v0.9.169: look at them, then glide behind them
+        if not R.retake then R.cine_begin(pawn_chara) end -- v0.9.169: look at them, then glide behind them
         attach_camera_to(pawn_go)
     end
 
@@ -1062,8 +1076,8 @@ local function start_possession(target_pawn_idx)
     log_msg(string.format("NOW CONTROLLING: %s (%s) [Mode %d]", entry.name, entry.job_name, cfg.control_mode))
     R.note = { text = "Playing as " .. tostring(entry.name), t_end = os.clock() + 3.0 }
     if R.api_fire then -- v0.9.170 mod API
-        pcall(R.api_fire, "possess", { player = coop.active and 2 or 1, name = entry.name, job = entry.job, chara = pawn_chara, from_name = R.api_switch_from })
-        if R.api_switch_from then pcall(R.api_fire, "switch", { player = coop.active and 2 or 1, from_name = R.api_switch_from, to_name = entry.name }) end
+        pcall(R.api_fire, "possess", { player = R.main_seat(), name = entry.name, job = entry.job, chara = pawn_chara, from_name = R.api_switch_from })
+        if R.api_switch_from then pcall(R.api_fire, "switch", { player = R.main_seat(), from_name = R.api_switch_from, to_name = entry.name }) end
         R.api_switch_from = nil
     end
     write_trace("start_possession complete")

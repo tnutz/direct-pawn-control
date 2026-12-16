@@ -2,6 +2,91 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.2.2-dev82 (2026-12-15): the sun shines in players 2's and 4's views
+- 0.2.2-dev81 (2026-12-15): party members nobody plays vanish only in the view whose camera is against them
+- 0.2.2-dev80 (2026-12-15): player 2+'s camera takes the game camera's own collision rules, also when the split starts early
+- 0.2.2-dev79 (2026-12-14): the boss bar lies over the lines between the views
+- 0.2.2-dev78 (2026-12-14): the split stays up when a monster grabs the Arisen
+- 0.2.2-dev77 (2026-12-14): player 1's button guide stays in one piece when it changes between controller and keyboard
+- 0.2.2-dev76 (2026-12-14): the Arisen of player 2+ is offered what that player sees
+- 0.2.2-dev75 (2026-12-14): players 3 and 4: the camera stands where its picture is
+- 0.2.2-dev74 (2026-12-14): Magick Archer in player 2's view as in solo (recorded in solo and in split, side by side)
+- 0.2.2-dev73 (2026-12-13): the Arisen's other skills use player 2's view too
+- 0.2.2-dev72 (2026-12-13): the game's own Magick Archer rings in player 2's view
+- 0.2.2-dev71 (2026-12-13): player 2's Arisen shoots where player 2 looks
+- 0.2.2-dev70 (2026-12-13): no more get_DrawSelf errors in the log when an area unloads
+- 0.2.2-dev69 (2026-12-13): the fur goes out of sight with its character (reported in game)
+- 0.2.2-dev68 (2026-12-13): a character goes out of sight only in the view whose camera is against it (seen in game, but for the fur: dev69)
+- 0.2.2-dev67 (2026-12-13): player 1's character no longer pulses see-through (reported in game)
+- 0.2.2-dev66 (2026-12-13): player 2's camera turns smoothly (reported in game)
+- 0.2.2-dev65 (2026-12-13): player 2's camera no longer goes through the ceiling (cause shown offline; not seen fixed in game yet)
+- 0.2.2-dev64 (2026-12-13): a far player's pin hangs on the outside of the minimap's rim
+- 0.2.2-dev63 (2026-12-13): the far-away row names the Arisen and says what may not work
+- 0.2.2-dev62 (2026-12-13): nothing of the split's is left in solo
+- 0.2.2-dev61 (2026-12-13): the far-away warning is softer and out of the way
+- 0.2.2-dev60 (2026-12-13): spawning around a far player keeps no game objects over frames
+- 0.2.2-dev59 (2026-12-13): see-through arrows on the big map, each at its exact place
+- 0.2.2-dev58 (2026-12-13): far from the Arisen: a soft warning and a teleport on request, no more bring-back
+- 0.2.2-dev57 (2026-12-13): players 2-4's gyro aim is re-centred as each aim starts, as in solo
+- 0.2.2-dev56 (2026-12-13): every player has an arrow on the big map
+- 0.2.2-dev55 (2026-12-13): player 1's HUD at a readable size three (and four) across
+- 0.2.2-dev54 (2026-12-13): players are kept together for this release
+- 0.2.2-dev53 (2026-12-13): the other players and the pawns on the big map (offline tests only); world_life OFF after a crash
+- 0.2.2-dev52 (2026-12-13): enemies, people and things appear around a far player too
+- 0.2.2-dev51 (2026-12-13): the pin of a far player points the way they face
+- 0.2.2-dev50 (2026-12-13): the minimap is whole again after a menu (cause and fix seen live)
+- 0.2.2-dev49 (2026-12-13): the light no longer jumps as a player crosses a loading line (cause and fix measured live)
+- 0.2.2-dev48 (2026-12-13): world_views ON by default (tested in game); a far player is a labelled pin at the minimap's rim (seen in game)
+- 0.2.2-dev47 (2026-12-13): the arrow of a far player looks like the game's (not seen in game yet)
+- 0.2.2-dev46 (2026-12-13): the world loaded around every player
+- 0.2.2-dev45 (2026-12-13): both halves of the shared minimap are equally dark (the setting seen live, the build not yet)
+- 0.2.2-dev44 (2026-12-13): a white player's minimap arrow is gold (seen in game)
+- 0.2.2-dev43 (2026-12-13): the arrow we draw on the shared minimap stays at its player's place (the place read live, the build not yet seen)
+- 0.2.2-dev42 (2026-12-13): pickup messages really end inside player 1's part (tested offline only; corrects dev28)
+- 0.2.2-dev41 (2026-12-13): the roads on the shared minimap (seen in game, two players side by side)
+- 0.2.2-dev40 (2026-12-12): the bounced-light clouds stay out of the light grid while split
+- 0.2.2-dev39 (2026-12-12): every pawn's arrow on the shared minimap
+- 0.2.2-dev38 (2026-12-12): no black disc or blue bar on the shared minimap (the setting seen live; the build not yet loaded); roads still missing
+- 0.2.2-dev37 (2026-12-12): the bounced-light grid is built again when the split comes up (the method seen working live; the build itself not yet loaded)
+- 0.2.2-dev36 (2026-12-12): every loaded grass square is drawn, not only every area (seen working live, then installed)
+- 0.2.2-dev35 (2026-12-12): the line between the views stops at the minimap
+- 0.2.2-dev34 (2026-12-12): every loaded area stays drawn in split, so nobody's turning changes the light
+- 0.2.2-dev33 (2026-12-12): the shared minimap is drawn by both views
+- 0.2.2-dev32 (2026-12-12): the right stick turns players 2-4's views as the game turns its own
+- 0.2.2-dev31 (2026-12-12): one minimap for everyone, on the line between the views
+- 0.2.2-dev30 (2026-12-12): the light and shadows in one view no longer change as another player turns
+- 0.2.2-dev29 (2026-12-12): gyro aim in each player's own view
+- 0.2.2-dev28 (2026-12-12): the item and XP messages stay in player 1's part
+- 0.2.2-dev22 (2026-12-12): player 1's health and stamina bars stay put when he changes character
+- 0.2.2-dev21 (2026-12-12): black half, washed-out players 3 and 4
+- 0.2.2-dev24 (2026-12-12): a full-screen menu opened from a talk stays full screen
+- 0.2.2-dev27 (2026-12-12): player 1's spell ring on its target
+- 0.2.2-dev26 (2026-12-12): only the pause menu keeps the split; every other screen gets one full view
+- 0.2.2-dev25 (2026-12-12): lines with a portrait are no longer stretched on one screen
+- 0.2.2-dev24 (2026-12-12): rooms no longer flicker light and dark
+- 0.2.2-dev23 (2026-12-12): speech text no longer stays stretched when the split pauses for a talk
+- 0.2.2-dev20 and 0.2.2 (2026-12-12): sound follows the player in action when far apart; any array in the scans
+- 0.2.2-dev19 (2026-12-11): detail from the nearest view
+- 0.2.2-dev18 (2026-12-11): players 2-4's views stop at the ground and walls
+- 0.2.2-dev17 (2026-12-11): players 2-4 get the game's spell and bow-skill aim framing, as solo
+- 0.2.2-dev16 (2026-12-11): player 1's game spell ring stays in his half
+- 0.2.2-dev15 (2026-12-11): the game's HUD at its true shape in player 1's half, 75 %, pieces at their edges
+- 0.2.2-dev14 (2026-12-10): grass loads around every player's view
+- 0.2.2-dev12 bot run on the main test PC (2026-12-10): frame generation, menus, soak (no code change)
+- 0.2.2-dev12 (2026-12-10): no render scale change while the split is up; menu stalls ignored by the guard (crash 4)
+- 0.2.2-dev11 (2026-12-10): frame generation switches written only to the objects the game has now
+- 0.2.2-dev10 (2026-12-10): the bow aim framing off by default
+- 0.2.2-dev9 (2026-12-10): the guard refuses a split over budget and steps twice when frames crawl
+- 0.2.2-dev8 (2026-12-10): players 2-4 aiming a bow get the game's aim camera framing
+- 0.2.2-dev7 (2026-12-10): no split while frame generation or a menu is settling (DEVICE_HUNG on the second test PC)
+- 0.2.2-dev6 live check (2026-12-09): plugin, guard, enemy bars and the viewpoint experiments in game (bot run, no hands)
+- 0.2.2-dev6 native build (2026-12-09): the plugin builds and passes a harness on the real GPU
+- 0.2.2-dev6 (2026-12-09): the optional native plugin's source and build steps; the watchdog uses its GPU frame time (plugin not compiled)
+- 0.2.2-dev5 (2026-12-09): optional native plugin: findings, design, and the Lua side (plugin not built)
+- 0.2.2-dev4 (2026-12-09): safety guard: players 2-4's quality stepped down when memory is short or frames run long
+- 0.2.2-dev3 (2026-12-09): frame generation turned off by itself during co-op, put back after
+- 0.2.2-dev2 (2026-12-09): enemy bars and prompts in player 1's view placed for his view
+- 0.2.2-dev1 (2026-12-07): a clear frame generation warning each time co-op starts
 - 0.2.1-dev5 (2026-12-02): the Arisen played by player 2+: his chant effect faces that player's view
 - 0.2.1-dev4 (2026-12-01): the Arisen played by player 2+ aims his chant along that player's view
 - 0.2.1-dev3 (2026-12-01): players 2+'s lock-on and spell aim use their own view

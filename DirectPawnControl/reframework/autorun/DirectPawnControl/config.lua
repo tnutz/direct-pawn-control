@@ -41,6 +41,7 @@ local cfg = {
     possess_stop_navi = true,       -- v0.9.131: stop the played pawn's own path-following (catching up with the party)
     possess_stop_move = true,       -- v0.9.132: end the move command (Approach, ...) the played pawn's action executor is still running
     hud_dash_slot = false,          -- v0.9.134 experiment (write the Arisen's Dash slot into a played pawn's guide); did not make the label show, off since 0.9.135
+    card_game_guide = true,         -- 0.9.180-dev64: split screen: the other players' button guides say what the game's would (off: DPC's own words)
     hud_cling_grey = true,          -- v0.9.119: while the played pawn climbs on a monster, the game greys out the skills it replaces
     native_hud_gauges = true,       -- Rebind native HP/stamina gauge + minimap to the possessed pawn
     localized_skill_names = true,   -- Show in-game (localized, level-aware) skill names instead of enum names
@@ -199,6 +200,11 @@ local cfg = {
     arisen_brain_skill_retry = true, -- 0.9.179-dev68: a caster's spell press that starts no chant is pressed again (twice at most)
     arisen_brain_skill_fit = true, -- 0.9.179-dev69: skip spells that can't land (Flagration out of reach, Salamander at a flier in the air)
     arisen_brain_spell_approach = true, -- 0.9.179-dev71: walk in to a short-reach spell's range (Flagration 9 m, the pawn's own) before casting
+    arisen_brain_aimed = true, -- 0.9.180-dev: Archer / Magick Archer use aimed skills, aimed at the target the way a pawn aims (setCharacterAimToTarget)
+    arisen_brain_eye = true, -- 0.9.180-dev72: his aimed arrows fly to that target, not along the player's camera (brain.eye)
+    arisen_brain_lance = true, -- 0.9.180-dev74: his guided lance does not take the player's camera or stick (brain.lance)
+    arisen_shake_own = true, -- 0.9.180-dev75: his bow's camera shakes are not shown to player 1 on a pawn (brain.shake)
+    arisen_brain_defend = true, -- 0.9.180-dev: in an enemy attack's area (the pawns' tactical area) he guards (Fighter), dodges (Thief) or gets out
     -- v0.9 couch co-op: player 2 drives a pawn with a controller while player 1 plays the Arisen on mouse+keyboard
     coop_pad_deadzone = 0.15,
     -- v0.9.170-dev3: joseau11's co-op additions (credit in the MODLOG), all off by default
@@ -224,6 +230,7 @@ local cfg = {
     -- L1 + L3 on their controller to claim it; the other controller is player 1's and drives the Arisen.
     coop_two_pads = true,             -- 0.9.172-dev18: on by default (two controllers work; the tester)
     coop_pad_join = true,
+    coop_start_keep = true,           -- 0.9.180-dev38: co-op started (Ctrl + F6, the menu) while playing a pawn: player 1 keeps it, player 2 gets the Arisen
     robot_frees_pad = true,           -- dev14 (developer): with the robot as player 2 in co-op, the controller plays the Arisen
     pad_active_follow = true,         -- dev13: the controller in use drives the Arisen (the game keeps one "active" controller and does not switch by itself)
     pad_mode_fix = false,             -- dev10 (off in dev11: it switched the mode but the Arisen still got nothing, so not the cause): if a controller is used but the game stays in keyboard/mouse mode (the Arisen gets nothing), switch it back             -- dev9: a second controller starts co-op by holding L3 + R3 (both stick clicks) for 1.5 s; held 3 s in co-op, it ends it
@@ -238,6 +245,8 @@ local cfg = {
     coop_bars_alpha = 0.65,           -- v0.9.50: opacity of the pair
     coop_health_bar = true,           -- v0.9.49: health bar above player 2's stamina bar (fixed HUD pair)
     coop_stamina_attach = false,      -- v0.9.48: false = fixed HUD bar (default); true = follow the pawn's head (drifts)
+    caster_aim_camera = true,         -- 0.9.180-dev16: solo / split: a played Mage / Sorcerer pawn gets the game's own spell aim point (app.Player.update: 5 m along her player's camera line), as the Arisen does
+    pawn_revive_in_battle = true,     -- 0.9.180-dev16: in battle the Arisen runs to the body (no warp) and revives; off: out of battle only
     pawn_revive_npc = true,           -- 0.9.177: player 1's pawn gets a Revive prompt on a dead person; the Arisen comes and uses a Wakestone (the game's own revive)
     party_warp_arisen = true,         -- 0.9.177: Numpad 7 (warp every pawn to you) also brings the Arisen while you play a pawn
     coop_end_keep_p1 = true,          -- 0.9.177: when co-op ends, player 1 stays on the character he was playing
@@ -246,6 +255,7 @@ local cfg = {
     card_layout_split = 1,            -- dev53: cards in split screen (each in its player's own view): 1 at the side, 2 bottom middle. card_layout is for a shared screen only
     card_side = 1,                    -- dev49: layout 4: 1 left, 2 right (of the screen, or of each player's view in split screen)
     card_side_x = 0.01,               -- dev49: layout 4: distance from that edge (share of the width)
+    card_native = true,              -- 0.9.180-dev28: split screen: a player's palette, bars and orders drawn like the game's own, in its place
     card_side_bottom = 0.97,          -- dev49: layout 4: bottom of the lowest card (share of the height); dev52: 0.80 -> 0.97 (lower, the screen bottom is free)
     card_p1_split_native = true,      -- dev52: in split screen player 1 keeps the game's own HUD (no card for player 1)
     card_palette = 4,                 -- 1 always the skills, 2 like the game's own (a list), 3 skills and actions together, 4 controller-shaped, fixed size (dev22: the list changed height)
@@ -261,6 +271,11 @@ local cfg = {
     pawn_player_identity = false,     -- 0.9.177-dev31 pilot: while the game runs the played pawn's own input / movement / skills / combat, it is told the pawn is the player (off until tested)
     pid_groups = { input = true, move = true, spell = true, skill = true, combat = true, interact = true, human = true, feedback = true },
     coop_dpad_orders = 2,             -- dev23: a co-op player's plain D-pad press: 1 nothing, 2 the pawn order + a gesture, 3 the gesture only (a signal)
+    order_around = true,              -- 0.9.180-dev30: orders act around the player who gives them (orders.lua); off = around the Arisen, as the game does
+    order_gesture = true,             -- the giver plays the game's order gesture
+    order_far = 80,                   -- dev41: no unplayed pawn within this many metres: a player's order words fade, and say Too far
+    order_holds = true,               -- hold D-pad up = Explore, down = high five (player 1 on a pawn, and every other player)
+    order_quiet = true,               -- a played pawn does not answer an order aloud
     card_bottom = 0.985,              -- bottom edge of the row / stack (share of the screen height)          -- 0.9.177: each co-op player 2+ gets one card: coloured title bar, bars, skills, D-pad items
     coop_skill_palette = true,        -- v0.9.70: player 2's skill list with controller buttons, in co-op
     coop_palette_left = 0.60,         --   left edge and bottom edge, as fractions of the HUD area (0.9.71)
@@ -284,10 +299,12 @@ local cfg = {
     pawn_interact_range = 2.2,        -- m
     cycle_switches_now = false,       -- v0.9.90: F7 while possessing switches pawn at once (the old behaviour) instead of selecting
     show_legacy = false,              -- v0.9.82: the advanced / test / legacy bin of the settings window
+    coop_arisen_prompt = true,        -- 0.9.180-dev53: whoever plays the Arisen gets the game's loot / open / talk prompt, in their own view with their own button
+    coop_no_talk_players = true,      -- 0.9.180-dev53: no "Talk" prompt on a character another player is playing
     arisen_no_interact = true,        -- 0.9.177: while you play a pawn (not co-op), the Arisen gets no interact prompt (loot, talk, examine) and can't use one
     pawn_prev_state = true,
     pawn_prev_move = true,            -- 0.9.177-dev21: with pawn_prev_state, also the move state (off = attack and skill state only; under test: aiming felt pulled)           -- 0.9.177: a played pawn's input processor sees last frame's attack / skill / move state, as the Arisen's does (see R.pipfix)
-    exp_pawn_cbt = false,             -- 0.9.176-dev12 (experiment, was pawn_job_input): run the Arisen's customizeButtonTrigger on the played pawn's processor. Measured: L2 already carries ActCancel for every vocation, so this changed nothing for the cancel
+    pawn_button_rules = true,         -- 0.9.180-dev70: the game reads the buttons for the played pawn's vocation and state, not the Arisen's (R.cbt, coop_sound.lua)
     pawn_aim_skills = true,           -- v0.9.87: bow pawns: L2 + face button = the aimed skill, whatever the Arisen's vocation
     pawn_hip_skill_aim = true,        -- v0.9.167: an Archer pawn's skill used from the hip keeps its aim up until it fires
     pad_hold_select = true,           -- v0.9.96: hold a D-pad direction: left / right select, up switch, down back to the Arisen
@@ -309,6 +326,7 @@ local cfg = {
     pad_l1_l3_possess = true,         -- v0.9.98: L1 + left stick click = take control of the selection (or possess / go back)
     pawn_quick_lantern = true,        -- v0.9.79 / 0.9.80: the lantern shortcut works the Arisen's lantern while possessing
     arisen_no_death = true,           -- v0.9.80: the Arisen cannot die while a pawn is possessed (not in co-op)
+    coop_stay_on_down = true,         -- 0.9.180-dev60: in co-op a player whose pawn goes down keeps the view and the pawn until somebody revives them (off: co-op ends / the next pawn)
     coop_p2_arisen_no_death = true,   -- 0.9.171: ... also while player 2 plays him (co-op, player 1 on a pawn)
     pawn_arrow_counts = true,         -- v0.9.160: the skill list shows the played pawn's own special-arrow counts
     cheat_free_arrows = true,        -- v0.9.154 cheat: special arrows are not used up while a pawn is played 0.9.172-dev28: on by default (the tester: without it the bow skills look broken to most players)
@@ -330,12 +348,34 @@ local cfg = {
     pawn_spell_retarget = true,       -- 0.9.179-dev18: a played Mage / Sorcerer can move the spell ring to another target while chanting (R.sr_rt)
     arisen_stick_direct = true,       -- 0.9.179-dev20: the Arisen brain / player 2 on the Arisen writes the stick field directly (the game held back half-stick pushes; he walked along player 1's camera)
     coop_spell_rings = true,          -- 0.9.179-dev31: co-op: a played caster's spell target ring while it chants, for every player the game's own rings don't follow (in their own view in split screen) (R.cs_draw)
+    ar_player_lock = true,            -- 0.9.180-dev47: split screen: the Arisen played by player 2 keeps the targets the game locks for him (R.ar_lock_apply)
+    split_p1_keeps_camera = true,     -- 0.9.180-dev49: split screen: player 2's Arisen aiming, climbing or finishing an enemy does not switch player 1's camera
+    split_bow_rings = true,           -- 0.9.180-dev47: split screen: the Magick Archer's aim ring and target rings in player 2's view when they play the Arisen (R.ma_draw)
+    split_bow_face = true,            -- 0.9.180-dev6: split screen: players 2-4 aiming a bow face their own view's direction (as the Arisen faces the camera), not where the left stick points (R.split_bow)
+    split_bow_point = true,           -- 0.9.180-dev9: on again with the game's resolver (split_bow_native): the main test PC bow crash lab ran c3 / c4 / c5 clean. 0.9.180-dev6: (was split_bow_aim, on) off after a DEVICE_HUNG at the first arrow on the second test PC: the aim point on the view's centre line and DPC's crosshair
+    split_bow_native = true,          -- 0.9.180-dev7: with split_bow_point on, players 2-4's aim point is resolved by the game's own JobArcherArrowShooter.calcTargetPositionToObject from his view (R.sb_native); off = dev3's ray
+    -- (0.9.180-dev3 split_bow_aim, replaced by split_bow_point in dev6): split screen: players 2-4 on an Archer pawn aim at their view's centre and get a DPC crosshair there (R.split_bow)
+    split_p1_aim_camera = true,       -- 0.9.180-dev2: split screen: player 1 on an Archer pawn gets the bow aim camera and reticle (main camera = his view; off since 0.9.179-dev101)
+    split_enemy_bars_p1 = false,      -- 0.9.180-dev8: off (the tester: the game's own bars look better, drawn in the scene). 0.9.180-dev5: split screen: player 1's view gets DPC's enemy bars too, and the game's own (ui020601) are hidden while split (R.eb_hide)
+    split_game_bar_place = true,      -- 0.9.180-dev9: split screen: the game's own enemy bar in player 1's view placed over its enemy with that view's projection (R.eb_place; measured on the main test PC)
+    split_game_bar_edge = 0.08,       -- 0.9.180-dev10: split screen: the game's bar in player 1's view is hidden when its point is within this part of the view's width of either side (so it never hangs over player 2's half)
+    split_lock_own_view = true,       -- 0.9.180-dev18: split screen: while a player 2-4 casts, the game's lock-on list is measured from that caster and their view (ManualPlayer + camera swap), so the Arisen's distance does not limit their part targeting (R.lkv)
+    split_sound_each = true,          -- 0.9.180-dev23: split screen: every sound is as loud as for the player nearest to it
+    split_lock_own_range = true,      -- 0.9.180-dev22: split screen: a skill press locks nothing out of that player's own range
+    split_spell_game_target = true,   -- 0.9.180-dev16: split screen: while a played caster chants, the game's own lock-on picks the target and part from his camera (as for the Arisen solo); DPC writes no target over it
+    split_boss_bar = true,            -- 0.9.180-dev16: split screen: the boss bar (ui020501) drawn by DPC once, centred across the top of the whole screen; the game's (player 1's half only) hidden (R.bb)
+    split_enemy_bars = true,          -- 0.9.180-dev1: split screen: enemy health bars (the game shows one after a hit) drawn by DPC in players 2-4's views (R.eb)
     coop_ring_arisen = false,         -- 0.9.179-dev32: the played Arisen also gets DPC's spell ring (off: the game draws his rings)
     pawn_spell_turn = true,
     pawn_chant_cut = true,            -- 0.9.179-dev42: end the chant's opening turn animation early (idle strafe) once he faces the camera, so he follows the camera (dev41's experiment switch was pawn_chant_strafe)
+    solo_parity = true,               -- 0.9.180-dev57: a played pawn shakes off grabs and holds by mashing, steers jumps, throws ahead and times the Warrior's counter, as the Arisen
+    pawn_dodge_parity = true,         -- 0.9.180-dev17: a played Thief's just dodge slows time and a played Fighter's Hindsight Slash goes by timing, as the Arisen's
+    pawn_bow_shake = true,            -- 0.9.180-dev17: a played Archer's Full Blast shakes the camera as the Arisen's does
+    pawn_chant_ring = true,           -- 0.9.180-dev17: a played caster's chant circle faces her camera and sits where the Arisen's does
     pawn_chant_turn = true,           -- 0.9.179-dev40: also through the chant, from the press (measured: his own processor aims the chant only ~1.1 s in). New name: dev39's pawn_spell_turn_chant (false) may sit in saved settings           -- 0.9.179-dev36: a possessed Mage / Sorcerer turns with the camera while his spell's flame runs, as the Arisen does
     coop_hud_p1 = true,               -- 0.9.179-dev45: player 1's pane's HP / stamina gauge, order / item cross and minimap are player 1's pawn's while player 2 plays the Arisen
     hud_wake_any_player = true, -- 0.9.179-dev73: any played character's input keeps the game's HUD from fading (it only watched the Arisen)
+    pawn_grab_as_player = true,       -- 0.9.180-dev2: a played pawn grabs like the Arisen (the game makes every non-player catch a pin-down; R.grab)
     pawn_sprint_stamina = true,       -- 0.9.179-dev46: a possessed pawn pays stamina for sprinting like the Arisen (the game's sprint cost is player-only)
     pawn_stamina_as_arisen = true,    -- 0.9.179-dev48: a played pawn's stamina costs go through the Arisen's rules, not the pawn filter that cancels them
     pawn_dash_jump = true,            -- 0.9.179-dev51: a played pawn's sprint-jump is the Arisen's flying leap (with its stamina cost)
@@ -364,6 +404,7 @@ local cfg = {
     coop_chord_window = 0.16,         -- s: a chord's first face button waits this long for its partner
     coop_chord_native = true,         -- 0.9.179-dev137: a lone chord button waits the game's own hold time (FrameCustomSkillHold, 0.1 s), not coop_chord_window
     coop_chord_frames = true,         -- 0.9.179-dev141: that hold counted in game frames (as the game does), not 60ths of a second
+    split_game_target = true,         -- 0.9.180-dev54: split screen: targets are the game's own, from each player's view, as alone (off: the shared screen's targets)
     coop_auto_target = true,          -- v0.9.12: player 2's pawn locks the best enemy in front of it (skills and shots aim at it)
     coop_target_range = 15.0,         -- m
     coop_flick_on_out = true,         -- 0.9.179-dev123: a full flick switches target as it reaches full, not when the stick comes back
@@ -661,6 +702,16 @@ if not cfg.migrated_0114 then
     cfg.hud_overlay = false
     cfg.show_legacy = false
     cfg.migrated_0114 = true
+    save_cfg()
+end
+if not cfg.migrated_09180d9 then -- 0.9.180-dev9: players 2-4's bow aim point on once (cleared by the main test PC lab)
+    cfg.split_bow_point = true
+    cfg.migrated_09180d9 = true
+    save_cfg()
+end
+if not cfg.migrated_09180d8 then -- 0.9.180-dev8: the game's own enemy bars stay in player 1's view (dev5-dev7 hid them)
+    cfg.split_enemy_bars_p1 = false
+    cfg.migrated_09180d8 = true
     save_cfg()
 end
 if not cfg.migrated_0974 then

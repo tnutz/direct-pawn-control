@@ -49,28 +49,174 @@ R.lis_split_mid = function()
     local SS = rawget(_G, "DPC_SplitScreen")
     return SS and SS.active and SS.cfg and (SS.cfg.sound_from or 2) == 2 or false
 end
+-- dev20: far apart, the middle is out of earshot of both (tools/capture/test_split_sound.py, PC output recorded: player
+-- 2's Flagration 76 m from player 1 came out 35 times quieter than beside him, no louder than the wind). So past
+-- LIS_FAR the listener sits at one player: the one in action (attacking, casting, hurt), who keeps it until idle for
+-- LIS_HOLD seconds and the other is not; with nobody in action it stays where it was, player 1 first. It slides over
+-- in about 0.3 s. Split Screen's cfg.sound_follow (on).
+R.LIS_FAR, R.LIS_HOLD = 30.0, 1.5
+R.lis_busy = function(ch)
+    local a, b = R.node_names(ch)
+    a, b = tostring(a), tostring(b)
+    return not (a:find("Locomotion", 1, true) and b:find("Locomotion", 1, true)) -- his body or arms do something else
+end
+R.lis_follow = function(ps) -- ps: pn -> { x, y, z, ch }; nil while everyone is near everyone
+    local F = R.lis.follow or {}
+    R.lis.follow = F
+    local far = false
+    for i, a in pairs(ps) do
+        for j, b in pairs(ps) do
+            local dx, dz = a.x - b.x, a.z - b.z
+            if i < j and dx * dx + dz * dz > R.LIS_FAR * R.LIS_FAR then far = true end
+        end
+    end
+    local now = os.clock()
+    local dt = math.min(0.1, now - (F.t or now)); F.t = now
+    if not far then F.pn = nil; F.off = nil; return nil end
+    if not (F.pn and ps[F.pn]) then F.pn, F.busy_t = ps[1] and 1 or next(ps), 0 end
+    local pick
+    for pn, p in pairs(ps) do
+        local ok, busy = pcall(R.lis_busy, p.ch)
+        if ok and busy then
+            if pn == F.pn then F.busy_t = now end
+            if pn ~= F.pn and (not pick or pn < pick) then pick = pn end
+        end
+    end
+    local c = F.at
+    if pick and now - (F.busy_t or 0) > R.LIS_HOLD then F.pn, F.busy_t = pick, now; F.n = (F.n or 0) + 1; F.off = c end
+    local p = ps[F.pn]
+    local x, y, z = p.x, p.y + 1.5, p.z
+    if F.off then -- slide from where it was
+        F.k = (F.k or 0) + dt / 0.3
+        if F.k >= 1 then F.off, F.k = nil, nil
+        else local k = F.k; x, y, z = F.off[1] + (x - F.off[1]) * k, F.off[2] + (y - F.off[2]) * k, F.off[3] + (z - F.off[3]) * k end
+    end
+    F.at = { x, y, z }
+    return x, y, z
+end
+-- dev23 (the tester, split screen, both players swinging 48 m apart: many swing sounds were missing).
+-- One listener can only stand by one player, so the other's swings were heard from 48 m. The engine has a setting per
+-- sound source for how far it carries (SendRequest.setSetAttenuationScalingFactor(id, k)). In split, every source gets
+-- k = its distance to the listener / its distance to the nearest player, so it is as loud as it is for that player.
+-- A new source is set just before it plays (SoundManager.addGameObjectInfo), live ones are refreshed every 3 frames.
+R.snd = { touched = {}, n = 0, new_n = 0, reset_n = 0, err = 0, max = 60.0, floor = 2.0, frame = 0 }
+R.snd_k = function(x, y, z) -- nil: nothing to do (not split)
+    local q = R.snd
+    local ear, ps = q.ear, q.ps
+    if not (ear and ps) then return nil end
+    if x == 0 and y == 0 and z == 0 then return 1.0 end -- no place in the world (music, menus)
+    local near
+    for _, p in pairs(ps) do
+        local d = (x - p.x) ^ 2 + (y - p.y - 1.5) ^ 2 + (z - p.z) ^ 2
+        if not near or d < near then near = d end
+    end
+    if not near then return 1.0 end
+    local dl = math.sqrt((x - ear.x) ^ 2 + (y - ear.y) ^ 2 + (z - ear.z) ^ 2)
+    return math.max(1.0, math.min(q.max, dl / math.max(q.floor, math.sqrt(near))))
+end
+R.snd_send = function(id, k)
+    local q = R.snd
+    q.m = q.m or sdk.find_type_definition("via.simplewwise.SendRequest"):get_method("setSetAttenuationScalingFactor(System.UInt64, System.Single)")
+    q.m:call(nil, id, k)
+end
+R.snd_set = function(id, k, own) -- own: the game's own factor for this sound
+    local q = R.snd
+    local t = q.touched[id]
+    local old = t and t.k
+    own = own or t and t.own or 1.0
+    k = k or 1.0
+    if k < 1.05 then
+        if old then R.snd_send(id, own); q.touched[id] = nil; q.reset_n = q.reset_n + 1 end
+        return
+    end
+    if old and math.abs(old - k) < old * 0.1 then return end
+    R.snd_send(id, k * own); q.touched[id] = { k = k, own = own }; q.n = q.n + 1
+end
+R.snd_new = function(args) -- before SoundManager.addGameObjectInfo(RequestInfo): the sound has not been sent yet
+    local q = R.snd
+    if not q.ear and next(q.touched) == nil then return end
+    local r = sdk.to_managed_object(args[2])
+    if not r then return end
+    local p, id = r:call("get_Position"), r:call("get_GameObjId")
+    if not (p and id) then return end
+    local own = r:call("get_AttenuationScalingFactor")
+    if not own or own <= 0 then own = 1.0 end
+    local k = R.snd_k(p.x, p.y, p.z)
+    if k and k >= 1.05 then q.touched[id] = nil; q.new_n = q.new_n + 1 end -- always sent again: the engine may have made the source anew
+    R.snd_set(id, k, own)
+end
+R.snd_live = function() -- the sources that exist now; returns how many
+    local q = R.snd
+    q.dict_f = q.dict_f or sdk.find_type_definition("soundlib.SoundManager"):get_field("_GameObjectInfoDict")
+    local d = q.dict_f:get_data(nil)
+    if not d then return 0 end
+    local en, n = d:call("GetEnumerator"), 0
+    while n < 1000 and en:call("MoveNext") do
+        n = n + 1
+        local kv = en:call("get_Current")
+        local i = kv:get_field("value") or kv:call("get_Value")
+        if i then
+            local id, p = i:call("get_GameObjId"), i:call("get_Position")
+            if id and p then R.snd_set(id, R.snd_k(p.x, p.y, p.z)) end
+        end
+    end
+    q.live = n
+    return n
+end
+R.snd_tick = function(want, ps) -- every frame, before UpdateBehavior
+    local q = R.snd
+    local SS = rawget(_G, "DPC_SplitScreen")
+    local on = want ~= nil and ps ~= nil and R.lis_split_mid() and R.lis.found ~= nil and cfg.split_sound_each ~= false
+        and SS ~= nil and SS.cfg.sound_follow ~= false
+    local was = q.ear ~= nil
+    q.ear, q.ps = on and want.ear or nil, on and ps or nil
+    if not on and not was then return end
+    if on and not q.hooked then
+        q.hooked = true
+        local m = sdk.find_type_definition("soundlib.SoundManager"):get_method("addGameObjectInfo")
+        if m then
+            sdk.hook(m, function(args)
+                local ok, e = pcall(R.snd_new, args)
+                if not ok then q.err = q.err + 1; q.err_msg = tostring(e) end
+            end, function(retval) return retval end)
+        else q.err_msg = "SoundManager.addGameObjectInfo not found" end
+    end
+    q.frame = q.frame + 1
+    if on and q.frame % 3 ~= 0 then return end
+    local ok, e = pcall(R.snd_live) -- when it has just ended: every live source back to 1; the rest when they next play
+    if not ok then q.err = q.err + 1; q.err_msg = tostring(e) end
+end
 R.lis_target = function()
     local mid = R.lis_split_mid()
     if not ((cfg.coop_listener_move or mid) and R.world_now ~= false) then return nil end
     if not ((coop.active and state.active) or (R.cp and R.cp.on)) then return nil end
     local pl = R.players()
     local n, sx, sy, sz = 0, 0.0, 0.0, 0.0
-    for _, ch in pairs(pl) do
+    local ps = {}
+    for pn, ch in pairs(pl) do
         local okp, p = pcall(function() return ch:call("get_GameObject"):call("get_Transform"):call("get_Position") end)
-        if okp and p then n = n + 1; sx, sy, sz = sx + p.x, sy + p.y, sz + p.z end
+        if okp and p then n = n + 1; sx, sy, sz = sx + p.x, sy + p.y, sz + p.z; ps[pn] = { x = p.x, y = p.y, z = p.z, ch = ch } end
     end
     -- (players 3+ are in R.players)
     if n < 2 then return nil end
     local mx, my, mz = sx / n, sy / n + 1.5, sz / n
+    local following
+    if mid and (rawget(_G, "DPC_SplitScreen").cfg.sound_follow ~= false) then
+        local fx, fy, fz = R.lis_follow(ps)
+        if fx then mx, my, mz, following = fx, fy, fz, true end
+    end
     local tr = R.primary_cam():call("get_GameObject"):call("get_Transform")
     local cp = tr:call("get_Position")
     local dx, dy, dz = mx - cp.x, my - cp.y, mz - cp.z
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local base = mid and 0.0 or math.max(1.0, cfg.pf_sound_ear_dist or 5.0)
-    if d <= base + 0.5 or d > 120.0 then return nil end -- close enough already; or the camera is somewhere else (a menu)
+    if following and ps[1] then -- (a menu's camera is far from player 1 too; player 2 may be any distance away)
+        if (ps[1].x - cp.x) ^ 2 + (ps[1].z - cp.z) ^ 2 > 120.0 ^ 2 then return nil end
+    elseif d > 120.0 then return nil end -- the camera is somewhere else (a menu)
+    if d <= base + 0.5 then return nil end -- close enough already
     local k = (d - base) / d
     local w = { x = dx * k, y = dy * k, z = dz * k } -- world offset from the camera
-    return { w = w, wlen = d - base, cam = cp, tr = tr, ear = { x = cp.x + w.x, y = cp.y + w.y, z = cp.z + w.z }, d = d }
+    return { ps = ps, w = w, wlen = d - base, cam = cp, tr = tr, ear = { x = cp.x + w.x, y = cp.y + w.y, z = cp.z + w.z }, d = d }
 end
 R.lis_local = function(tr, w)
     local ax, ay, az = tr:call("get_AxisX"), tr:call("get_AxisY"), tr:call("get_AxisZ")
@@ -102,9 +248,19 @@ R.lis_post = function() -- after SoundListener.lateUpdate (the component its pre
     local L = R.lis
     local c = L.comp
     local t, way = L.want, R.lis_way()
+    if c and not t and L.abs_set then
+        -- 0.9.180-dev17 (read live: after the move stopped, the listener stayed at the last point set while the camera
+        -- stood still): put it back on its camera once
+        L.abs_set = nil
+        pcall(function()
+            local tr = c:call("get_GameObject"):call("get_Transform")
+            c:call("setListenerPosition(via.Transform, via.vec3)", tr, tr:call("get_Position"))
+        end)
+    end
     if not (c and t and way) then return end
     if way == "set_abs" then
         c:call("setListenerPosition(via.Transform, via.vec3)", t.tr, Vector3f.new(t.ear.x, t.ear.y, t.ear.z))
+        L.abs_set = true
     end
 end
 -- measured once a frame (the engine's listener may lag a frame: compared with last frame's target)
@@ -120,9 +276,22 @@ R.lis_measure = function()
             d:get_method("set_CalcDistanceDecayAtPlayerPos(System.Boolean)"):call(nil, true)
             d:get_method("set_PlayerPositionForDistanceDecay(via.vec3)"):call(nil, Vector3f.new(L.want.ear.x, L.want.ear.y, L.want.ear.z))
             L.loud = true
+            -- 0.9.180-dev17 (reported: audio crackles when the players are too far from each other). Read live with
+            -- the players 126 m apart: loudness was worked out at the players' middle, but the sound engine still
+            -- ranked which sounds may play by distance from the Arisen (CalcPriorityAtPlayerPos on, PlayerPosition =
+            -- him), so sounds by the far player likely ranked low and were cut in and out as voices ran short (not
+            -- proven; to be judged by ear). While the listener is moved, the ranking is worked out from the
+            -- listener, which sits at that same middle. (dev17 first tried each player's own listener instead:
+            -- player 2's listener reaches no speaker without native Wwise routing, so player 2 heard nothing.)
+            if L.prio_old == nil then L.prio_old = d:get_method("get_CalcPriorityAtPlayerPos"):call(nil) == true end
+            d:get_method("set_CalcPriorityAtPlayerPos(System.Boolean)"):call(nil, false)
         end)
     elseif L.loud then
         L.loud = false -- the game (or the played-pawn setting) writes its own point again from the next frame
+    end
+    if not L.want and L.prio_old ~= nil then
+        pcall(function() R.pf_drv():get_method("set_CalcPriorityAtPlayerPos(System.Boolean)"):call(nil, L.prio_old) end)
+        L.prio_old = nil
     end
     if not t then return end
     local drv = R.pf_drv()
@@ -202,6 +371,7 @@ R.lis_tick = function() -- before UpdateBehavior, every frame
     if not okt then L.target_err = tostring(t) end
     L.active = L.want ~= nil
     L.d = L.want and L.want.d or nil
+    pcall(R.snd_tick, L.want, L.want and L.want.ps)
     if (L.want or L.wrote) and (cfg.coop_listener_move or R.lis_split_mid()) then pcall(R.lis_hook) end
 end
 re.on_application_entry("LateUpdateBehavior", function() if R.lis.want or R.lis.want_prev then pcall(R.lis_measure) end end)
@@ -318,7 +488,7 @@ end
 R.io_run = function(e)
     if e == "main" then
         local pip = native.pip
-        if not (state.active and pip and not native.failed) or native.io_ran == R.io_frame then return end
+        if not (state.active and pip and not native.failed) or R.main_down.down or native.io_ran == R.io_frame then return end
         native.io_ran = R.io_frame
         coop_target_tick()
         R.dash_keep(state.pawn_input)
@@ -327,20 +497,21 @@ R.io_run = function(e)
         native.frames = native.frames + 1
         if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
         if R.aim_point then R.aim_point() end
-        if R.spell_turn then pcall(R.spell_turn) end -- dev36
+        if R.after_input then R.after_input(state.pawn_chara, pip) end -- dev36
         if not ok then
             native.errors = native.errors + 1
             if native.errors >= 5 then native.failed = true end
         end
     else
         local s = e
-        if not (s.active and s.pip and not s.failed) or s.io_ran == R.io_frame then return end
+        if not (s.active and s.pip and not s.failed) or s.down or s.io_ran == R.io_frame then return end
         s.io_ran = R.io_frame
         pcall(R.s2_target, s)
         R.s2_pre(s)
         local ok, err = pcall(s.pip.call, s.pip, "update")
         s.frames = s.frames + 1
         if R.free_face then pcall(R.free_face, s.chara) end -- dev133
+        if R.after_input then R.after_input(s.chara, s.pip) end -- 0.9.180-dev56
         if not ok then
             s.errors = s.errors + 1
             s.err = tostring(err)
@@ -407,7 +578,10 @@ R.lop_install = function()
     -- dev27: counted live, neither calcPlayerPos nor updateWorks is ever entered as a call (both are inlined, so
     -- hooks on them never fire; 0.9.179 stopped hooking them); LockOnTarget.lateUpdate (each enemy, every frame) and
     -- LockOnTargetManager.update (once a frame) are, and LockOnTargetWork.update(vec3) under them. The swap covers those two.
-    for _, e in ipairs({ { "app.LockOnTarget", "lateUpdate" }, { "app.LockOnTargetManager", "update" } }) do
+    -- dev19: not LockOnTarget.lateUpdate any more: it is a motion callback on job threads, and a ManualPlayer swap there
+    -- raced (other threads saw the pawn as "the player" mid-frame, and some parts were measured from the Arisen). Each
+    -- enemy part is now measured again from the pawn in LockOnTargetWork.update's post-hook (R.lkv, aim_binds.lua).
+    for _, e in ipairs({ { "app.LockOnTargetManager", "update" } }) do
         local td = sdk.find_type_definition(e[1])
         local m = td and td:get_method(e[2])
         if m then
@@ -574,11 +748,141 @@ function R.arisen_interact_install()
     local m = td and td:get_method("isEnablePlayerInteract")
     if not m then log_msg("Arisen interact block: isEnablePlayerInteract not found (game update?)"); return end
     sdk.hook(m, nil, function(retval)
-        if state.active and not coop.active and cfg.arisen_no_interact ~= false then return sdk.to_ptr(0) end
+        local A = R.ar_int
+        local co = coop.active or (R.cp and R.cp.on)
+        local played = co and R.cp and R.cp.ar2 and cfg.coop_arisen_prompt ~= false -- dev53: somebody sits on the Arisen
+        if state.active and not coop.active and not played and cfg.arisen_no_interact ~= false then return sdk.to_ptr(0) end
+        if co and cfg.coop_no_talk_players ~= false then
+            local ok, e = pcall(R.ar_int_no_talk)
+            if not ok then A.err = A.err + 1; A.last_err = tostring(e) end
+        end
         return retval
     end)
 end
+-- 0.9.180-dev53 (the tester, player 3 on the Arisen, player 1 on a pawn: player 3 had no loot prompt). Three things kept it from him:
+--   * the rule above took 'a pawn is played and this is not classic co-op' for 'nobody plays the Arisen'. With player 1 on a
+--     pawn or on keyboard and mouse the Arisen is a seat of his own (R.cp.ar2).
+--   * the game's pick is for whoever player 1's camera sees (MainCameraController.isInside): Split Screen lends that player's
+--     view around InteractManager.onUpdate (arisen_prompt_own_view).
+--   * the game's icon, its talk icon and the button guide are drawn in player 1's view with player 1's button. While it is
+--     another player's, they are kept back and the same words go to R.prompts_draw (cards.lua), in that player's view.
+-- His button: InteractManager reads the Interact bit of the Arisen's own input, which holds player 1's keys until the Arisen's
+-- processor has run. For that one call it holds the press of whoever plays him.
+R.ar_int = { n = 0, uses = 0, err = 0, talks = 0, msgs = {} }
+-- who the pick is for: the card of the player on the Arisen, when it isn't player 1
+R.ar_int_seat = function()
+    local c = R.cp
+    if not (c and c.on) or cfg.coop_arisen_prompt == false then return nil end
+    if c.ar2 then return R.ar2_view, true end
+    if coop.active and c.arisen_side == 2 and R.views_on() then R.c2view = R.c2view or {}; return R.c2view, false end
+    return nil
+end
+-- players stand close together: the game offers "Talk" with every party pawn, and a pawn nearer than the loot takes the prompt.
+-- Another player's character is no one to talk to. (On the list the game has just filled, before it picks.)
+R.ar_int_no_talk = function()
+    local im = sdk.get_managed_singleton("app.InteractManager")
+    local l = im and im:get_field("InteractivesForPlayer")
+    local n = l and l:call("get_Count") or 0
+    if n == 0 then return end
+    local mine = {}
+    for _, ch in pairs(R.players()) do if not R.is_down(ch) then mine[ch:call("get_GameObject"):get_address()] = true end end
+    for i = n - 1, 0, -1 do
+        local pt = l:call("get_Item", i)
+        local o = pt and pt:get_field("Object")
+        local go = o and o:get_field("<Owner>k__BackingField")
+        if go and mine[go:get_address()] then
+            local d = o:get_field("DataList"):call("get_Item", pt:get_field("PointNo") or 0)
+            if d and d:get_field("IconType") == 5 then l:call("RemoveAt", i); R.ar_int.talks = R.ar_int.talks + 1 end -- 5 = Talk
+        end
+    end
+end
+-- the game's own words for it, in the game's language
+R.ar_int_words = function(p)
+    local g = sdk.to_valuetype(p, "System.Guid")
+    if not g then return nil end
+    local key, now = string.format("%x-%x", g:read_qword(0), g:read_qword(8)), os.clock()
+    local c = R.ar_int.msgs[key]
+    if not c or now - c.t > 30 then
+        R.msg_m = R.msg_m or sdk.find_type_definition("via.gui.message"):get_method("get(System.Guid)")
+        local t = R.msg_m:call(nil, g)
+        if type(t) ~= "string" or t == "" or t:find("<", 1, true) then t = nil end
+        c = { t = now, s = t }
+        R.ar_int.msgs[key] = c
+    end
+    return c.s
+end
+R.ar_int_begin = function()
+    local A = R.ar_int
+    A.on, A.bits, A.got = false, nil, nil
+    local v, own = R.ar_int_seat()
+    if not v then A.prev = nil; return end
+    A.v, A.on = v, true
+    if not own then return end
+    local inp, bit = state.arisen_input, (S.ACTION_FLAGS or {}).Interact or 0
+    if not inp or bit == 0 then return end
+    local src = R.ar2_src
+    local held = src ~= nil and os.clock() < (src.until_t or 0) and (src.want & bit) ~= 0
+    local press = held and A.prev == false
+    A.prev = held
+    local on, trg = inp:get_field("ButtonOnFlags") or 0, inp:get_field("ButtonTriggerFlags") or 0
+    A.bits = { inp, on, trg }
+    inp:set_field("ButtonOnFlags", (on & ~bit) | (held and bit or 0))
+    inp:set_field("ButtonTriggerFlags", (trg & ~bit) | (press and bit or 0))
+    if press then A.uses = A.uses + 1 end
+end
+R.ar_int_end = function()
+    local A = R.ar_int
+    if A.bits then
+        local b = A.bits
+        A.bits = nil
+        b[1]:set_field("ButtonOnFlags", b[2]); b[1]:set_field("ButtonTriggerFlags", b[3])
+    end
+    if not A.on then return end
+    A.on = false
+    local v, g = A.v, A.got
+    if not g then v.int_label, v.int_pos = nil, nil; return end
+    A.n = A.n + 1
+    v.int_label, v.int_pos = g.text or "Use", g.pos
+end
+function R.ar_int_install()
+    local A = R.ar_int
+    local function hook(tn, mn, pre, post)
+        local td = sdk.find_type_definition(tn)
+        local m = td and td:get_method(mn)
+        if not m then A.missing = (A.missing or "") .. mn .. " "; log_msg("Arisen prompt: " .. tn .. "." .. mn .. " not found (game update?)"); return end
+        sdk.hook(m, pre, post)
+    end
+    local function safe(f, ...)
+        local ok, e = pcall(f, ...)
+        if not ok then A.err = A.err + 1; A.last_err = tostring(e) end
+    end
+    hook("app.InteractManager", "onUpdate", function() if R.cp and R.cp.on then safe(R.ar_int_begin) end end,
+        function(rv) if A.on or A.bits then safe(R.ar_int_end) end; return rv end)
+    -- reqDraw(vec3 place, Guid words, GameObject, bool); reqDispCommon(float, Guid words) = the talk and the hold icon
+    hook("app.ui020701", "reqDraw", function(args)
+        if not A.on then return end
+        safe(function()
+            local p = sdk.to_valuetype(args[3], "via.vec3")
+            A.got = { pos = { p:read_float(0), p:read_float(4) - 0.35, p:read_float(8) } }
+            A.got.text = R.ar_int_words(args[4])
+        end)
+        return sdk.PreHookResult.SKIP_ORIGINAL
+    end, function(rv) return rv end)
+    hook("app.ui021301", "reqDispCommon", function(args)
+        if not A.on then return end
+        safe(function()
+            A.got = {}
+            local pt = sdk.get_managed_singleton("app.InteractManager"):get_field("HighestPriorityObjectForPlayer")
+            local q = pt:get_field("Object"):get_field("<Owner>k__BackingField"):call("get_Transform"):call("get_Position")
+            A.got.pos = { q.x, q.y + 1.2, q.z }
+            A.got.text = R.ar_int_words(args[4])
+        end)
+        return sdk.PreHookResult.SKIP_ORIGINAL
+    end, function(rv) return rv end)
+    hook("app.ui010201", "setInteractMsgId", function() if A.on then return sdk.PreHookResult.SKIP_ORIGINAL end end, function(rv) return rv end)
+end
 pcall(R.arisen_interact_install)
+pcall(R.ar_int_install)
 re.on_pre_application_entry("UpdateBehavior", function() pcall(R.pipfix_tick) end)
 
 -- 0.9.177-dev4 (dev): order probe hooks. Only active while R.op is set (a few seconds); one integer compare otherwise.
@@ -654,58 +958,40 @@ function R.op_install()
 end
 if R.dev then pcall(R.op_install) end
 
--- 0.9.176-dev11 why a played pawn got the Arisen's buttons. The game builds a character's input flags in
--- CharacterInput.processPadAssign: every binding of a pressed button (L2 = Sheathe, Draw, ActCancel, AimHold ...)
--- goes through CustomizeButtonTriggerHandler, which is the owner's PlayerInputProcessor.customizeButtonTrigger, and
--- that processor keeps what fits ITS vocation and state (a chanting mage keeps ActCancel). DPC mirrors the Arisen's
--- flags onto the played pawn, so they were always filtered by the Arisen's job: a played mage couldn't cancel, a
--- played archer couldn't aim with a non-bow Arisen, and any vocation added by another mod depends on luck.
--- While a pawn is played (single player), the Arisen's call runs on the pawn's processor instead, so the flags are
--- the ones the game would build if the pawn were the player. The Arisen's own processor is muted meanwhile anyway.
-R.cbt = { src = 0, dst = 0, log = true, seen = {}, n = 0 }
+-- A played pawn's buttons are read for HIS vocation (0.9.180-dev70; the tester, a Fighter pawn with an Archer Arisen: R1 and the face buttons fired skills; R1 should turn the shield). Once per input update
+-- app.UserInput.update hands the new presses to the owner's PlayerInputProcessor.customizeButtonTrigger (0x4f2a090), which
+-- keeps the actions that fit THAT processor's character: R1 (Shift1OnlySpecificJob) is a second skill shift when his
+-- vocation is Archer or Magick Archer (0x4f2a1d2), and none of the skills go through while he climbs or carries something.
+-- DPC gives a played pawn the flags of the ARISEN's input, so the Arisen's vocation and state decided. While player 1
+-- plays a pawn the call runs on the pawn's own processor: the flags the game would build if the pawn were its player.
+-- (Found in 0.9.176-dev11 as exp_pawn_cbt for another report, where it changed nothing, and left off until now.)
+-- In co-op with the Arisen played (coop.active) the Arisen's input is the Arisen's, and the pawn's player has DPC's own
+-- button map, which knows the pawn's vocation (coop.pad_input).
+
+R.cbt = { src = 0, dst = 0, n = 0 }
 R.cbt_tick = function()
     local c = R.cbt
-    if cfg.exp_pawn_cbt and state.active and not coop.active and native.pip and not native.failed
+    if cfg.pawn_button_rules ~= false and state.active and not coop.active and native.pip and not native.failed
         and state.arisen_pip_addr and state.arisen_pip_addr ~= 0 then
         c.src, c.dst = state.arisen_pip_addr, addr_of(native.pip) or 0
     else
         c.src, c.dst = 0, 0
     end
 end
-if R.dev then -- dev builds only (experiment, off by default)
+-- the game itself reads R1 / R2 ... for the played pawn's vocation (puppeteer.lua: DPC's own aimed skills stand back)
+R.cbt_on = function() return R.cbt.hooked == true and R.cbt.dst ~= 0 end
+do
     local td = sdk.find_type_definition("app.PlayerInputProcessor")
     local m = td and td:get_method("customizeButtonTrigger(System.UInt64, System.UInt64, via.hid.GamePadButton, System.Collections.Generic.IReadOnlyList`1<app.CharacterPadAssign.Info>)")
     m = m or (td and td:get_method("customizeButtonTrigger"))
     if m then
         sdk.hook(m, function(args)
             local c = R.cbt
-            if c.src == 0 then return end
-            local this = sdk.to_int64(args[2])
-            if this ~= c.src or c.dst == 0 then return end
+            if c.src == 0 or c.dst == 0 or sdk.to_int64(args[2]) ~= c.src then return end
             args[2] = sdk.to_ptr(c.dst)
-            if c.log and c.n < 300 then
-                local hs = thread.get_hook_storage()
-                hs.a, hs.b, hs.btn = sdk.to_int64(args[3]), sdk.to_int64(args[4]), sdk.to_int64(args[5]) & 0xFFFFFFFF
-                hs.on = true
-            end
-        end, function(retval)
-            local c = R.cbt
-            if c.log and c.n < 300 and c.src ~= 0 then
-                local hs = thread.get_hook_storage()
-                if hs and hs.on then
-                    hs.on = false
-                    local r = sdk.to_int64(retval)
-                    local k = string.format("%x|%x|%x|%x", hs.a, hs.b, hs.btn, r)
-                    if not c.seen[k] then
-                        c.seen[k] = true
-                        c.n = c.n + 1
-                        log_msg(string.format("cbt job%s: a=%x b=%x btn=%x -> %x", tostring(state.pawn_job), hs.a, hs.b, hs.btn, r))
-                    end
-                end
-            end
-            return retval
-        end)
-        log_msg("Pawn input by the pawn's vocation: hooked customizeButtonTrigger")
+            c.n = c.n + 1
+        end, function(retval) return retval end)
+        R.cbt.hooked = true
     else
         log_msg("Pawn input by the pawn's vocation: customizeButtonTrigger not found (game update?)")
     end

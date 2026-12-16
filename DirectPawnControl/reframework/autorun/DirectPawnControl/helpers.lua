@@ -211,6 +211,23 @@ local LOC_LEVEL = {}   -- HumanCustomSkillID -> level the cached name was resolv
 local LOC_NAMES_J, LOC_LEVEL_J = {}, {}
 local gui_name_job, gui_name_plain, gui_name_tried = nil, nil, false
 
+-- 0.9.180-dev67 (seen in the game, player 2 on the Mage: the skill button showed no skills): a message can be a pointer to another one,
+-- "High Flagration" is <REF job03_skill_00_lv2>. The game's text boxes follow it; a plain read gets the pointer. Game thread.
+local msg_by, msg_get = nil, nil
+S.msg_refs = function(m)
+    for _ = 1, 3 do
+        if type(m) ~= "string" or not m:find("<REF ", 1, true) then break end
+        m = m:gsub("<REF%s+([^>]-)%s*>", function(name)
+            if not msg_by then
+                local td = sdk.find_type_definition("via.gui.message")
+                msg_by, msg_get = td:get_method("getGuidByName(System.String)"), td:get_method("get(System.Guid)")
+            end
+            local ok, t = pcall(function() return msg_get:call(nil, msg_by:call(nil, name)) end)
+            return ok and type(t) == "string" and t or ""
+        end)
+    end
+    return m
+end
 local function valid_name(v)
     return type(v) == "string" and v ~= "" and not v:find("^<REF")
 end
@@ -238,6 +255,7 @@ local function localize_skill(sc, job, id)
     for _, l in ipairs({ lv, 1 }) do
         for _, f in ipairs(tries) do
             local ok, v = pcall(f, l)
+            if ok then v = S.msg_refs(v) end
             if ok and valid_name(v) then
                 LOC_NAMES[id] = v
                 LOC_NAMES_J[jk] = v

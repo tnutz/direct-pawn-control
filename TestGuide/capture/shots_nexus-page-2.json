@@ -1,0 +1,943 @@
+{
+ "id": "nexus-page-2",
+ "title": "Nexus page v3 and promo media",
+ "notes": "Media for page-v3 (all three versions share these slots) and raw takes for the promo video. Same party as dpc-showcase-1: slot 0 = Fighter main pawn, slot 1 = an Archer; a Mage or Sorcerer for np2-03. DirectPawnControl in developer mode. 16:9, HUD on. Shots 10-12 need Split screen picked in DPC's co-op camera row first; shots 8-9 need the shared screen. Robot shots need nobody at the controller. Saves are blocked by the bench; close the game after an unattended run.",
+ "events": {
+  "big_hit_pct": 4,
+  "hurt_pct": 20
+ },
+ "shots": [
+  {
+   "id": "np2-01-switch",
+   "title": "Hero: the cinematic switch (robot)",
+   "caption": "Your pawn takes orders. Now take the pawn.",
+   "brief": "The hero GIF and header. Goblins that cannot die in front, the party mid-fight, camera behind the Arisen. The robot selects the main pawn and takes it over; the pull-back, slow motion, glide and glow are the shot. Default switch style.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 9,
+     "angle": 0,
+     "spread": 30,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "setup_secs": 3,
+   "secs": 8,
+   "actions": [
+    {
+     "at": 2.0,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 0.9,
+      "buttons": [
+       "LRight"
+      ]
+     }
+    },
+    {
+     "at": 3.6,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 0.3,
+      "buttons": [
+       "LTrigTop",
+       "LStickPush"
+      ]
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "switch"
+    }
+   ]
+  },
+  {
+   "id": "np2-02-archer",
+   "title": "Fighter to Archer: the harpy",
+   "caption": "Can't reach them? Switch.",
+   "brief": "Two harpies overhead; you start on the Fighter, who cannot reach them.",
+   "you": "Swing once at the air, L1 + left stick click to the Archer, aim (reticle on screen) and bring a harpy down. Press End when it drops.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "possess",
+     "idx": 0
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 5,
+     "count": 2,
+     "dist": 12,
+     "angle": 0,
+     "spread": 25,
+     "still": false
+    }
+   ],
+   "setup_secs": 4,
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "switch"
+    },
+    {
+     "k": "hit"
+    }
+   ]
+  },
+  {
+   "id": "np2-03-caster",
+   "title": "Caster pawn: spell ring on a part",
+   "caption": "The game's own controls. Every skill.",
+   "brief": "A Cyclops that cannot die. You play a Mage or Sorcerer pawn (put one in the party; set its slot in possess idx).",
+   "you": "Chant a big spell, move the ring to the Cyclops head mid-chant, let it land. Press End.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "possess",
+     "idx": 0
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 9,
+     "count": 1,
+     "dist": 14,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "setup_secs": 3,
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "skill"
+    }
+   ]
+  },
+  {
+   "id": "np2-04-fighter",
+   "title": "Fighter pawn: skills and HUD",
+   "caption": "The game's own controls. Every skill.",
+   "brief": "Stills of the pawn HUD and a 4 s skill GIF. Three goblins that cannot die. You are the main pawn (Fighter).",
+   "you": "Fight for about 25 s: a light chain, a guard, two skills (hold L1 once so the skill list is on screen), a sprint. Keep the pawn in the middle 16:9 of the screen. Press End.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "possess",
+     "idx": 0
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 9,
+     "angle": 0,
+     "spread": 30,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "setup_secs": 3,
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "skill",
+     "n": 2
+    },
+    {
+     "k": "hit",
+     "n": 3
+    }
+   ]
+  },
+  {
+   "id": "np2-05-arisen",
+   "title": "The Arisen fights on his own",
+   "caption": "The Arisen fights on by himself.",
+   "brief": "GIF of the Arisen AI. You are the main pawn; three goblins that cannot die. The Arisen should be centre frame.",
+   "you": "Stand back and turn the camera so the Arisen is in the middle while he fights. Press End after about 20 s.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "possess",
+     "idx": 0
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 3,
+     "dist": 9,
+     "angle": 0,
+     "spread": 30,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "setup_secs": 3,
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "skill",
+     "who": "Arisen"
+    }
+   ]
+  },
+  {
+   "id": "np2-06-launch",
+   "title": "Quick order: Launchboard",
+   "caption": "Or stay on the Arisen and call the shots.",
+   "brief": "GIF of a numpad order. You stay the Arisen; the tool orders the Fighter main pawn to hold Launchboard (slot 4).",
+   "you": "Run at him and jump off the shield. Press End after the launch.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    }
+   ],
+   "setup_secs": 3,
+   "actions": [
+    {
+     "at": 1.0,
+     "cmd": {
+      "cmd": "quick",
+      "slot": 4,
+      "idx": 0
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-07-join",
+   "title": "Co-op: a friend joins (robot)",
+   "caption": "A friend picks up a controller.",
+   "brief": "GIF of joining: party standing together, co-op starts on the main pawn mid-take so the join glow and the player cards appear, then the robot as player 2 runs rings round the Arisen.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    }
+   ],
+   "setup_secs": 3,
+   "secs": 12,
+   "actions": [
+    {
+     "at": 1.5,
+     "cmd": {
+      "cmd": "coop",
+      "on": true,
+      "idx": 0
+     }
+    },
+    {
+     "at": 3.5,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 8,
+      "antics": true
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ],
+   "want": [
+    {
+     "k": "coop"
+    }
+   ]
+  },
+  {
+   "id": "np2-08-shared",
+   "title": "Shared screen: dots and a flick (robot is player 2)",
+   "caption": "One PC. One copy. Two players.",
+   "brief": "Shared screen (classic co-op camera). An Ogre that cannot die plus two goblins; the robot as player 2 fights. Target dots on.",
+   "you": "As player 1, fight and flick the right stick to switch target twice, so both colours of dot show. Press End after 20 s.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 12,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 4,
+   "actions": [
+    {
+     "at": 0.3,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 29,
+      "fight": true
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-09-parts",
+   "title": "Shared screen: body-part targeting",
+   "caption": "One PC. One copy. Two players.",
+   "brief": "Shared screen, an Ogre that cannot die. Player 2 is the robot.",
+   "you": "Hold R3 and push the right stick toward the head, then an arm: the dot steps between parts. Press End.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 12,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 4,
+   "actions": [
+    {
+     "at": 0.3,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 29,
+      "fight": true
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-10-split",
+   "title": "Split screen: everyone plays like solo (robot is player 2)",
+   "caption": "One PC. One copy. Two players.",
+   "brief": "Split screen on (co-op camera row: Split screen) before arming. Put an Archer or Magick Archer on player 2 if you can. Ogre that cannot die.",
+   "you": "Aim and shoot in your own view as player 1 while the robot fights in its view. Press End after 20 s.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 12,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 4,
+   "actions": [
+    {
+     "at": 0.3,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 29,
+      "fight": true
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-11-split-map",
+   "title": "Split screen: the shared minimap (still)",
+   "caption": "",
+   "brief": "Split screen on. Co-op on the main pawn; the robot walks player 2 a short way off so the two arrows separate on the minimap.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 3,
+   "secs": 8,
+   "actions": [
+    {
+     "at": 0.5,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 5,
+      "stick": [
+       1,
+       0
+      ]
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-12-split-far",
+   "title": "Split screen: wander off, warning, teleport (robot)",
+   "caption": "",
+   "brief": "Split screen on. Co-op on the main pawn; the robot runs player 2 straight away until the far-apart warning shows and the teleport brings them back. Open ground. Check the distance with the split-screen notes first.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 3,
+   "secs": 30,
+   "actions": [
+    {
+     "at": 0.5,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 29,
+      "stick": [
+       0,
+       1
+      ]
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  },
+  {
+   "id": "np2-13-camera",
+   "title": "Camera Distance: everyone on the Cyclops",
+   "caption": "The camera keeps you both in view.",
+   "brief": "The camera GIF: co-op, a Cyclops that cannot die, the robot as player 2. Wide framing with everyone in view.",
+   "you": "Fight it as the Arisen; climb it once if you can. Press End after 20 to 30 s.",
+   "setup": [
+    {
+     "cmd": "robot",
+     "who": "all",
+     "stop": true
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "heal"
+    },
+    {
+     "cmd": "set",
+     "key": "selected_pawn_idx",
+     "value": 0,
+     "save": false
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 9,
+     "count": 1,
+     "dist": 14,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    },
+    {
+     "cmd": "coop",
+     "on": true,
+     "idx": 0
+    }
+   ],
+   "setup_secs": 4,
+   "actions": [
+    {
+     "at": 0.3,
+     "cmd": {
+      "cmd": "robot",
+      "who": "pad",
+      "secs": 29,
+      "fight": true
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "coop",
+     "on": false
+    },
+    {
+     "cmd": "release"
+    },
+    {
+     "cmd": "heal"
+    }
+   ]
+  }
+ ]
+}

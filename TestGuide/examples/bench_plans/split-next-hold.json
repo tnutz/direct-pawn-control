@@ -1,0 +1,9 @@
+{
+ "id": "split-next-hold",
+ "title": "split-next live check: hold in the world (Claude drives the test through the agent bridge)",
+ "intro": "Runs by itself. Holds the game in the world with saves blocked while split_next_live.lua runs from the bridge.",
+ "steps": [
+  {"text": "ready", "secs": 3, "cmds": [{"cmd": "despawn"}, {"cmd": "coop", "on": false}, {"cmd": "release"}]},
+  {"text": "hold: bridge test running", "secs": 1800}
+ ]
+}

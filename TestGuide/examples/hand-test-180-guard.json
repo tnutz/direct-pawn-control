@@ -1,0 +1,87 @@
+{
+ "id": "hand-test-180-guard-4",
+ "title": "R1 fix and the AI Arisen guards",
+ "intro": "About 4 min, one player, on the main pawn.",
+ "requires": {
+  "DirectPawnControl": "0.9.180",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_hand-test-180-guard-3.json",
+  "show": [
+   "fix",
+   "bow",
+   "ver",
+   "ai",
+   "nosave"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local V=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(V and V.version)",
+   "who": "local S=require('DirectPawnControl/shared'); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off, '..(S.state.active and 'on a pawn' or 'on the Arisen') end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k..' players: P1 '..n(c.char[1])..', P2 '..n(c.char[2])..(c.ar2 and ', Arisen on another player' or '')",
+   "ai": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; if not (b and b.def and b.aim) then return 'NOT LOADED: press Reset Scripts' end; return 'loaded, aimed frames '..b.aim.n..', attacks seen '..b.def.hits..', guards '..b.def.guards..', dodges '..b.def.dodges..', stepped out '..b.def.escapes",
+   "ai_aim": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.aim.n or -1",
+   "ai_err": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.def and (b.aim.err + b.def.err) or -1",
+   "split": "local V=_G.DPC_SplitScreen; return V and V.active==true",
+   "orders": "local S=require('DirectPawnControl/shared'); local R=S.R; local l=R.dord_last; return tostring(R.dord_n or 0)..' orders, last '..(l and (tostring(l.who)..' '..l.name) or '-')",
+   "order_n": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.dord_n or 0",
+   "guards": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.def and b.def.guards or 0",
+   "npl": "local S=require('DirectPawnControl/shared'); local R=S.R; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k",
+   "errs": "local V=_G.DPC_SplitScreen; local S=require('DirectPawnControl/shared'); local R=S.R; return (V and V.st and V.st.errors or 0) + (R.sb.err or 0)",
+   "nosave": "return sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')==true",
+   "hands": "local c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer'); return c:call('get_RightWeaponID')~=0 and c:call('get_LeftWeaponID')~=0",
+   "fix": "local R=require('DirectPawnControl/shared').R; local c=R.cbt; if not (c and c.hooked) then return 'NOT LOADED: press Reset Scripts' end; return (R.cbt_on() and 'on' or 'off, be on the main pawn')..', presses read for the pawn '..c.n",
+   "bow": "local c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer'); local j=c:call('get_Human'):call('get_JobContext').CurrentJob; return j==2 or j==8",
+   "fighter": "return require('DirectPawnControl/shared').state.pawn_job==1",
+   "r1_skill": "return HTB or 0",
+   "r1_dir": "return HTD or 0",
+   "dir_moving": "return HTM or 0"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/2 THE AI ARISEN GUARDS. He gets his sword first and his shield a few seconds later: wait until you SEE the shield. Then stay near him but let him fight the goblins. Does he raise it when they swing, like a Fighter pawn? About a minute. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 4,
+     "dist": 10,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "guards",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "he guarded at least once"
+    },
+    {
+     "probe": "hands",
+     "agg": "last",
+     "op": "==",
+     "value": true,
+     "label": "sword and shield are in his hands"
+    }
+   ],
+   "each_frame": "if HTJ=='f' then return end\nif sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')~=true then return end\nlocal c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer') if not c then return end\nlocal h,now=c:call('get_Human'),os.clock()\nif now<(HTN or 0) then return end\nHTN=now+2.0\nif h:call('get_JobContext').CurrentJob~=1 then h:get_field('<JobChanger>k__BackingField'):call('requestChangeJob(app.Character.JobEnum)',1) return end\nlocal r,l=c:call('get_RightWeaponID'),c:call('get_LeftWeaponID')\nlocal im=sdk.get_managed_singleton('app.ItemManager') HTS=HTS or {}\nfor _,w in ipairs({492162396,3521337496}) do if r~=w and l~=w then\n HTS[w]=(HTS[w] or 0)+1\n if HTS[w]==1 then local d=im:call('getItemData(app.WeaponID)',w) if d then c:call('setEquipItemStorage(app.ItemCommonParam)',d) end\n else im:call('setWeaponModel(app.Character, app.WeaponID, app.WeaponID, System.Boolean, System.Boolean, System.Boolean)',c,0,w,false,false,false) end\n return end end\nHTJ='f' HTS=nil"
+  },
+  {
+   "wait": true,
+   "text": "2/2 DONE. Tell Claude whether he blocked. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ]
+  }
+ ]
+}

@@ -71,7 +71,39 @@ R.split_wanted = function()
     local ss = rawget(_G, "DPC_SplitScreen")
     return (ss and type(ss.cfg) == "table" and ss.cfg.enabled == true and not ss.halted) and true or false
 end
-R.cp_label = function(n) return "P" .. tostring(n) end
+-- 0.9.180-dev51 (reported: player 3 could not switch to the Arisen): the engine side of the Arisen knows two places, player 1's
+-- and the second one's, so players 3+ never had him. Everything inside DPC counts SEATS (seat 2 = the second place, seats
+-- 3+ = R.np.slots). When player 3 takes the Arisen, the people in seats 2 and 3 trade places (R.np_take_arisen): their
+-- controllers move, and R.seats remembers who sits where. A person keeps their number, view and colour: the numbers are
+-- translated where they leave DPC (labels, colours, R.views_now, the mod API, its events). Empty = everyone in their own seat.
+R.seats = {}
+R.person = function(seat) return R.seats[seat] or seat end -- the player number of whoever sits there
+R.seat_of = function(person)
+    for s, p in pairs(R.seats) do if p == person then return s end end
+    return person
+end
+R.seats_swap = function(a, b)
+    local pa, pb = R.person(a), R.person(b)
+    R.seats[a], R.seats[b] = pb, pa
+    for s, p in pairs(R.seats) do if s == p then R.seats[s] = nil end end
+end
+-- want = { [seat] = person } for the seats in use; the other seats get the numbers that are left
+R.seats_set = function(want)
+    local used, out = {}, {}
+    for s, p in pairs(want) do
+        if s < 2 or p < 2 or p > 16 or used[p] then R.seats = {}; return false end
+        used[p] = true
+        out[s] = p
+    end
+    local free = {}
+    for p = 2, 16 do if not used[p] then free[#free + 1] = p end end
+    local i = 0
+    for s = 2, 16 do if not out[s] then i = i + 1; out[s] = free[i] end end
+    R.seats = {}
+    for s, p in pairs(out) do if s ~= p then R.seats[s] = p end end
+    return true
+end
+R.cp_label = function(n) return "P" .. tostring(R.person(n)) end
 -- 0.9.179-dev6 (decided 2026-11-30: the keyboard and mouse are always player 1's, with or without the controller they were using). Player 1's controller (an address), or nil: keyboard and mouse
 -- only. One controller (c.kb): that controller is player 2's, unless co-op was started from the key while player 1
 -- was on it and nobody has claimed player 2 yet (R.tp.start_pad).
@@ -144,7 +176,7 @@ R.cp_pick_take = function()
 end
 R.cp_pawn_label = function() -- the label over the classic co-op pawn's bars
     if R.cp.on and R.cp.mode == "classic" then return R.cp_label(R.cp.arisen_side == 2 and 1 or 2) end
-    return "P2"
+    return R.cp_label(2)
 end
 -- names: game thread only (get_party); the settings window reads R.cp.names
 R.cp_char_name = function(ch)
@@ -163,6 +195,7 @@ R.cp_begin = function()
     local c = R.cp
     c.on, c.mode, c.arisen_side, c.ar2 = true, "classic", 1, false
     R.ar2_src = nil
+    R.seats = {}
     c.kb = not R.cp_two()
     c.char = { [1] = "arisen", [2] = state.pawn_idx }
     c.ar_prevb = nil
@@ -182,14 +215,14 @@ R.cr_snapshot = function()
         for _, e in ipairs(get_party()) do if e.idx == ch then return tostring(e.name) end end
         return nil
     end
-    local arr = { p1 = nm(c.char[1]), p2 = nm(c.char[2]), tp1 = R.tp and R.tp.p1, tp2 = R.tp and R.tp.p2, extra = {} }
+    local arr = { p1 = nm(c.char[1]), p2 = nm(c.char[2]), tp1 = R.tp and R.tp.p1, tp2 = R.tp and R.tp.p2, extra = {}, person2 = R.person(2) }
     if R.np then
         local ns = {}
         for n in pairs(R.np.slots) do ns[#ns + 1] = n end
         table.sort(ns)
         for _, n in ipairs(ns) do
             local sl = R.np.slots[n]
-            if sl and sl.dev then arr.extra[#arr.extra + 1] = { dev = sl.dev, name = sl.name } end
+            if sl and sl.dev then arr.extra[#arr.extra + 1] = { dev = sl.dev, name = sl.name, person = R.person(n) } end
         end
     end
     return arr
@@ -222,6 +255,15 @@ R.cr_restore = function(arr)
             end
         end
     end
+    -- dev51: everyone's own number again, by controller
+    if arr.person2 then
+        local want = { [2] = arr.person2 }
+        for n, sl in pairs(R.np and R.np.slots or {}) do
+            for _, x in ipairs(arr.extra or {}) do if x.dev == sl.dev then want[n] = x.person end end
+        end
+        R.seats_set(want)
+        pcall(coop_write_status)
+    end
     R.cp_event(string.format("resume: P1=%s P2=%s, %d more (%s)", tostring(arr.p1), tostring(arr.p2), #(arr.extra or {}), applied and "rearranged" or "as started"))
 end
 
@@ -247,6 +289,7 @@ R.cp_end = function(why)
     if c.on then R.cp_event("session off (" .. tostring(why) .. ")") end
     c.on, c.mode, c.arisen_side, c.ar2 = false, "classic", 1, false
     R.ar2_src = nil
+    R.seats = {}
     if R.tp and not coop.active then R.tp.start_kb, R.tp.start_t, R.tp.start_pad = nil, nil, nil end -- dev50
     -- 0.9.177, player 1 stays on whoever they were playing when co-op ends: player 1's
     -- pawn here is an ordinary single-player possession; it stays. (Before, ending co-op sent him back to the Arisen.)
@@ -257,9 +300,9 @@ end
 
 -- the next character for person n: pawns in party order (not the other player's, not down), then the Arisen if
 -- he is free (and, with one controller, only for player 1)
-R.cp_next = function(n)
+-- who player n's button takes next: a party index, "arisen" or nil (dev54: R.cp_next and the hint line ask the same)
+R.cp_peek = function(n)
     local c = R.cp
-    if not c.on or c.busy or not cfg.coop_any then return false end
     local other = (n == 1) and 2 or 1
     local round = {}
     for _, e in ipairs(get_party()) do
@@ -274,7 +317,14 @@ R.cp_next = function(n)
         if v == cur then pick = round[(i % #round) + 1]; break end
     end
     if pick == nil then pick = round[1] end
-    if pick == nil or pick == cur then
+    if pick == cur then pick = nil end
+    return pick
+end
+R.cp_next = function(n)
+    local c = R.cp
+    if not c.on or c.busy or not cfg.coop_any then return false end
+    local other, pick = (n == 1) and 2 or 1, R.cp_peek(n)
+    if pick == nil then
         R.note = { text = R.cp_label(n) .. ": nobody else to take", t_end = os.clock() + 2.0 }
         return false
     end
@@ -294,7 +344,7 @@ R.cp_apply = function(want, why)
         if type(v) == "number" and R.np then
             for n, sl in pairs(R.np.slots) do
                 if sl.active and sl.idx == v then
-                    R.note = { text = tostring(sl.name) .. " is player " .. n .. "'s", t_end = os.clock() + 2.0 }
+                    R.note = { text = tostring(sl.name) .. " is player " .. R.person(n) .. "'s", t_end = os.clock() + 2.0 }
                     R.cp_event(string.format("apply P1=%s P2=%s refused: player %d plays %s", tostring(a), tostring(b), n, tostring(sl.name)))
                     return false
                 end
@@ -403,7 +453,7 @@ R.cp_apply = function(want, why)
     c.quiet_until = os.clock() + (cfg.coop_cycle_hold_shoulder == false and 0.75 or 0.3) -- dev131: 0.3 s (was 0.75)
     c.need_release = true
     local function nm(ch) return R.cp_char_name(ch) end
-    R.note = { text = string.format("P1: %s   P2: %s", nm(c.char[1]), nm(c.char[2])), t_end = os.clock() + 4.0 }
-    log_msg(string.format("Co-op: P1 plays %s, P2 plays %s (%s)", nm(c.char[1]), nm(c.char[2]), c.mode))
+    R.note = { text = string.format("P1: %s   %s: %s", nm(c.char[1]), R.cp_label(2), nm(c.char[2])), t_end = os.clock() + 4.0 }
+    log_msg(string.format("Co-op: P1 plays %s, %s plays %s (%s)", nm(c.char[1]), R.cp_label(2), nm(c.char[2]), c.mode))
     return ok
 end

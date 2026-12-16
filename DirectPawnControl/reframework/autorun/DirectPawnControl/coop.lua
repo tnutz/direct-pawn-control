@@ -571,12 +571,12 @@ R.cam_turn = function(inp)
     -- 0.9.172-dev36: each player's stick can be left out (cfg.coop_cam_from), and players 3+ turn it too
     local from = cfg.coop_cam_from or {}
     if from.p1 == false then rx1, ry1 = 0.0, 0.0 end
-    if from.p2 == false then rx2, ry2 = 0.0, 0.0 end
+    if from["p" .. R.person(2)] == false then rx2, ry2 = 0.0, 0.0 end
     local function more(x, y)
         c.gn = c.gn or {}
         for n, sl in pairs(R.np and R.np.slots or {}) do
             local q = sl.pad_cam
-            if sl.active and q and from["p" .. n] ~= false then
+            if sl.active and q and from["p" .. R.person(n)] ~= false then
                 c.gn[n] = c.gn[n] or {}
                 local a, b = R.cam_gate(c.gn[n], q.rx or 0.0, q.ry or 0.0, now)
                 x, y = x + a, y + b
@@ -1007,7 +1007,18 @@ R.spell_cam_hook = function()
     if not m then R.spell_cam.err = "no switchCamera"; return end
     local K = R.spell_cam
     sdk.hook(m, function(args)
-        if (sdk.to_int64(args[3]) & 0xFFFFFFFF) ~= 7 then return end
+        local ct = sdk.to_int64(args[3]) & 0xFFFFFFFF
+        -- 0.9.180-dev49: split screen with player 2 on the Arisen: the main camera is player 1's
+        -- view, and the game would switch it for the Arisen's aiming or spell (7), climbing (6) or finishing move (10). Player 1's
+        -- own character asks through DPC (R.aim_mine / R.aim_hold).
+        if (ct == 7 or ct == 6 or ct == 10) and cfg.split_p1_keeps_camera ~= false and R.ar_split_p2 and R.ar_split_p2()
+            and not R.aim_mine and not (R.aim_hold and os.clock() < (R.aim_until or 0)) then
+            K.split = (K.split or 0) + 1
+            return sdk.PreHookResult.SKIP_ORIGINAL
+        end
+        -- dev59: the Arisen falling into the Brine (app.Player.onKilledByAbyss asks for Watch, 11): not player 1's view either
+        if ct == 11 and R.p1_view_kept() then K.watch = (K.watch or 0) + 1; return sdk.PreHookResult.SKIP_ORIGINAL end
+        if ct ~= 7 then return end
         K.calls = K.calls + 1
         if cfg.coop_shared_no_spell_aim == false or not (coop.active or (R.cp and R.cp.on)) then return end
         if R.views_on and R.views_on() then return end
@@ -1022,6 +1033,47 @@ R.spell_cam_hook = function()
     end, function(r) return r end)
 end
 pcall(R.spell_cam_hook)
+-- 0.9.180-dev59 (reported: while the Arisen was being slammed the view went to one shared screen): a monster that grabs the Arisen asks for
+-- the Notice camera (NoticeCameraController.playOfNotice; its PlayerIsCaught condition reads ManualPlayer), on the main camera, which
+-- is player 1's view in split screen. With player 1 on a pawn it is not their grab, so their view stays theirs. Refused before the game
+-- notes the request, so nothing is left half begun. Roars and a pawn's grab still show, as alone. Switch split_p1_keeps_camera.
+R.p1_view_kept = function()
+    return cfg.split_p1_keeps_camera ~= false and R.views_on ~= nil and R.views_on() == true and R.p1_on_pawn ~= nil and R.p1_on_pawn() == true
+end
+R.notice_cam = { refused = 0, shown = 0, err = 0 }
+R.notice_hook = function()
+    if R.notice_hooked then return end
+    R.notice_hooked = true
+    local K = R.notice_cam
+    local ids = {}
+    local te = sdk.find_type_definition("app.NoticeCameraRequestID")
+    if te then
+        for _, f in ipairs(te:get_fields()) do
+            local n = f:is_static() and f:get_name()
+            if n and n:find("Catch") and not n:find("PawnCatch") then ids[f:get_data(nil) & 0xFFFFFFFF] = n end
+        end
+    end
+    K.ids = ids
+    local td = sdk.find_type_definition("app.NoticeCameraController")
+    local m = td and td:get_method("playOfNotice(app.NoticeCameraRequestID, via.GameObject, System.UInt32, System.Nullable`1<via.vec3>)")
+    if not m then K.off = "no playOfNotice"; return end
+    sdk.hook(m, function(args)
+        if not R.p1_view_kept() then return end
+        local ok, no = pcall(function()
+            local id = sdk.to_int64(args[3]) & 0xFFFFFFFF
+            if ids[id] then K.last = ids[id]; return true end
+            local ar = state.arisen_chara
+            local cc = ar and ar:get_field("<CaughtController>k__BackingField")
+            if not (cc and cc:get_field("<IsActive>k__BackingField")) then return false end
+            local by = cc:get_field("Catcher")
+            return by ~= nil and by:get_address() == sdk.to_int64(args[4]) -- whatever else the monster holding him asks for
+        end)
+        if not ok then K.err, K.last_err = K.err + 1, tostring(no); return end
+        if no then K.refused = K.refused + 1; return sdk.PreHookResult.SKIP_ORIGINAL end
+        K.shown = K.shown + 1
+    end, function(r) return r end)
+end
+pcall(R.notice_hook)
 -- 0.9.179-dev85 (reported, player 2 on the Arisen, shared screen: the camera still turned to behind him when the chant ended and the cast began). Recorders + bridge experiments 2026-12-05: no camera switch then (combat camera throughout),
 -- the crane and the camera's Lockon module were not it; the game calls app.camera.module.CameraReset.request(5 args)
 -- 5 times at the Ready -> Cast frame (one per camera controller), which swings the camera round behind the Arisen.
@@ -1468,7 +1520,7 @@ local function coop_start(idx)
             local apos = ar and ar:call("get_Transform"):call("get_Position")
             if not apos then return end
             for _, e in ipairs(get_party()) do
-                if e.idx == coop.pawn_idx and e.chara then
+                if e.idx == coop.pawn_idx and e.chara and not R.is_down(e.chara) then
                     local p = e.chara:call("get_Transform"):call("get_Position")
                     local dx, dz = p.x - apos.x, p.z - apos.z
                     if dx * dx + dz * dz > 36 then
@@ -1524,8 +1576,10 @@ local function coop_stop()
     end
 end
 
-local function coop_toggle()
-    if coop.active or (R.cp and R.cp.on) then coop_stop() else coop_start(cfg.selected_pawn_idx) end
+local function coop_toggle(key)
+    if coop.active or (R.cp and R.cp.on) then coop_stop()
+    elseif R.jw then R.join_wait_end("Co-op start cancelled") -- dev38: pressed again while it waits for player 2
+    elseif not (R.join_wait and R.join_wait(key)) then coop_start(cfg.selected_pawn_idx) end
 end
 
 R.cr_ok = function(ch)
@@ -1721,6 +1775,24 @@ R.cr_tick = function()
         local okd, downed = pcall(function() return entry.chara:call("get_IsDown") == true and (entry.chara:call("get_Hp") or 1) <= 0 end)
         if okd and downed then c.down = entry.chara end
     end
+    -- dev60: the Arisen is back (a wakestone) but that pawn is still down: after 3 s co-op starts with a pawn nobody had
+    if cfg.coop_stay_on_down ~= false and entry and R.cr_ok(ar) and R.is_down(entry.chara) then
+        c.alt_t = c.alt_t or now
+        if now - c.alt_t > 3.0 then
+            local had = {}
+            local arr = c.arr or {}
+            for _, n in ipairs({ arr.p1 or "", arr.p2 or "" }) do had[n] = true end
+            local pick
+            for _, e in ipairs(get_party()) do
+                if R.cr_ok(e.chara) and (not pick or (had[tostring(pick.name)] and not had[tostring(e.name)])) then pick = e end
+            end
+            if pick then
+                local was = tostring(entry.name)
+                if arr.p1 == was then arr.p1 = tostring(pick.name) elseif arr.p2 == was then arr.p2 = tostring(pick.name) end
+                entry, c.name, c.idx, c.alt_t = pick, pick.name, pick.idx, nil
+            end
+        end
+    else c.alt_t = nil end
     if not (entry and R.cr_ok(ar) and R.cr_ok(entry.chara)) then
         c.ok_since = nil
         if not c.noted then

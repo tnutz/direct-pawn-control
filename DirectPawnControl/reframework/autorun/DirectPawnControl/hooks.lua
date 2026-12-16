@@ -88,7 +88,7 @@ local function install_hooks()
                     return
                 end
                 if ((coop.active and coop.ar_input_addr ~= 0 and arg_addr(args[2]) == coop.ar_input_addr)
-                    or mine) and R.tp_on and R.tp_on() then
+                    or mine) and R.tp_both and R.tp_both() then
                     -- v0.9.170 (dev): two controllers. Player 1's pad drives the Arisen; only player 2's buttons
                     -- are taken out (see R.tp_arisen_buttons for the three ways tried).
                     local okb, v = pcall(R.tp_arisen_buttons, args[4])
@@ -278,6 +278,7 @@ local function install_hooks()
                 dis_m,
                 function(args) end,
                 function(retval)
+                    if R.kg_on then return R.kg_on.grey and retval or sdk.to_ptr(0) end -- dev64: asked for another player's character (R.kg_read)
                     if state.active and cfg.native_hud_skill_hook and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) then
                         if R.cling and cfg.hud_cling_grey ~= false then -- v0.9.119: on a monster the game decides
                             if R.cling_grey and (sdk.to_int64(retval) & 1) == 1 then R.cling_grey = R.cling_grey + 1 end
@@ -358,6 +359,7 @@ local function install_hooks()
                 shift_m,
                 function(args) end,
                 function(retval)
+                    if R.kg_on then return retval end -- dev64: that player's own button (R.kg_read)
                     if state.active and cfg.native_hud_skill_hook and state.hud_shift_held and (cfg.hud_redirect_p2_arisen == true or not arisen_played_by_p2()) then
                         return sdk.to_ptr(1)
                     end

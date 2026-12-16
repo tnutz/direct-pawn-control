@@ -1,7 +1,7 @@
 {
  "id": "spell-rings-5",
  "title": "Spell rings for a played Mage / Sorcerer (dev11: chant and ready phases)",
- "intro": "About 4 min. Needs a Mage or Sorcerer pawn (the Mage pawn). Co-op off. The plan spawns three still goblins and removes them at the end.",
+ "intro": "About 4 min. Needs a Mage or Sorcerer pawn. Co-op off. The plan spawns three still goblins and removes them at the end.",
  "requires": {
   "DirectPawnControl": "0.9.179-dev11",
   "TestGuide": "2.7"

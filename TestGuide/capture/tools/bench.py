@@ -205,7 +205,7 @@ def game_pids():
 
 SCAN = {"ENTER": (0x1C, False), "ESC": (0x01, False), "SPACE": (0x39, False), "UP": (0x48, True),
         "DOWN": (0x50, True), "LEFT": (0x4B, True), "RIGHT": (0x4D, True), "E": (0x12, False), "F": (0x21, False),
-        "Q": (0x10, False), "TAB": (0x0F, False), "BACKSPACE": (0x0E, False)}
+        "Q": (0x10, False), "TAB": (0x0F, False), "BACKSPACE": (0x0E, False), "M": (0x32, False), "INSERT": (0x52, True)}
 
 
 def focus_game(pid):

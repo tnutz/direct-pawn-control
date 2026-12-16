@@ -597,6 +597,501 @@ function brain.score_parts(works, n, ax, ay, az, votes, nvote, now)
         bt.status > 0 and " burn the wings" or "", bt.reach, bt.dist, bt.party)
 end
 
+-- ----------------------------------------------------------------------------------------------------------------
+-- 0.9.180-dev: until now the AI Arisen used only the un-aimed versions of ranged skills, and did not guard or dodge in melee vocations.
+-- Both rebuilt from how the game drives a PAWN of the vocation (DD2.exe 4.2.0.0, dd2-modkit disasm):
+
+--
+--
+-- Aim (switch arisen_brain_aimed). An Archer pawn's skill command (app.actinter.cmd.job02.CustomSkillStandardBase
+-- .updateImpl) calls AttackBase.updateTarget every frame, which calls CommandBase.setCharacterAimToTarget(chara,
+-- AITarget): Character.set_AimTargetPosition(the target's position), set_AimTargetRootPosition and AimCharacter
+-- (+0x7d8). The arrow takes that point: JobArcherArrowShooter.calcTarget reads Character.get_AimTargetPosition.
+-- The Arisen is ManualPlayer, so app.Player.update writes his AimTargetPosition from the camera while he aims (Aim
+-- bit 36), and with a pawn played the camera is the player's: his aimed shots went down the player's view
+-- (MODLOG 0.9.104). So the brain now aims like a pawn: in app.Player.update's post-hook (and before LateUpdate),
+-- while the brain holds his aim button, his AimTargetPosition is the target's lock-on point and AimCharacter the
+-- target, the same three writes as setCharacterAimToTarget, and he is turned to it. The game's bow reticle
+-- (app.Player.drawReticle) is not drawn for him while someone else is played (it is the Arisen's HUD on the player's
+-- screen), and the main camera is not switched to the aim camera for him (R.brain_aim_cam_refuse, aim_binds.lua).
+-- Archer: aim, SkillN without the shift (the aimed form, as a player does it: hold aim, press the skill), hold aim
+-- until the skill has run, let go. Magick Archer: his aimed routine (brain.ma_tick, from a recorded demonstration,
+---- 0.9.101) is used again; it had been switched off only because the aim followed the camera.
+--
+-- Guard / dodge (switch arisen_brain_defend). A pawn knows an attack is coming from its PawnTacticalAreaController:
+-- every update, updateEscapePosition -> getAttackAreaOwner(TacticalInfoFlags.All, AttackCheckFilter.All): the party's
+-- TacticalArea (a grid of TacticalNodes) holds the enemies' attack and attack-notice areas
+-- (TacticalAreaManager.registerTacticalAttackNoticeInfo / registerTacticalAttackInfo); a node at the pawn's position
+-- with an info owned by an enemy = in the attack's area (IsDamageArea, AttackOwner). Then checkCanDefenceAction rolls
+-- PawnUtil.getAttackDefensePercent(the pawn's personality) once: _DefenseActionPercent -> CanDefenceAction (guard /
+-- dodge), _EscapePercent -> CanEscape. The decision condition IsAttackNoticeArea reads the same grid
+-- (TacticalArea.getNode(Position), TacticalNode.getInfo(All)) and leaves out attacks that ignore defence
+-- (checkIgnoreDefenseAttack: AttackNoticeUserData._IgnoreDefense, AttackUserData.AttackFlag bit 3) when the answer
+-- is a guard. The pawn's answer is a command per vocation: Fighter job01.Guard (Job01_Guard), Thief job04.Dodge,
+-- the others move.ApproachEscapePoint (run out of the area). The Arisen has no tactical area of his own, so the brain
+-- asks a party pawn's area about HIS position (getNode(his UniversalPosition)), rolls the main pawn's personality
+-- percentages once per attack, and answers with the same move through his own controls: Fighter holds the vocation
+-- action (Job01InputProcessor.hasGuardInput = JobSpecialAction held), Thief taps it with the stick away from the
+-- attacker (Swift Step), everyone else (and a Fighter against an unguardable attack) runs out of the area.
+brain.AIMED_JOB = { [2] = true } -- Archer; the Magick Archer has brain.ma_tick
+function brain.aimed_on() return cfg.arisen_brain_aimed ~= false end
+function brain.ma_aim_on() return cfg.arisen_brain_ma_aim == true or (cfg.arisen_brain_ma_aim == nil and brain.aimed_on()) end
+function brain.aim_bits()
+    return brain_flag("AimHold") | brain_flag("JobSpecialAction") | brain_flag("GimmickAction")
+        | brain_flag("Shift1OnlySpecificJob") | brain_flag("ShootRelease") | brain_flag("ThrowRelease")
+end
+-- what the brain aims at this frame: { work = LockOnTargetWork or nil, chara = Character }
+function brain.aim_goal_default(now)
+    local w = brain.lock_target(now or os.clock()) or brain.aim_work or brain.lock_work
+    if brain.target then return { work = w, chara = brain.target } end
+    return nil
+end
+brain.aim = { n = 0, err = 0, reticle_skip = 0, cam_refused = 0 }
+-- start an aimed skill (Archer): returns this frame's buttons
+function brain.aimed_start(slot, now)
+    brain.aimed = { slot = slot, t = now, phase = "aim", started = false }
+    brain.aimed_n = (brain.aimed_n or 0) + 1
+    pcall(function() if R.aim_install and not R.aim_off then R.aim_install() end end)
+    brain_event(string.format("aimed skill slot %d (id %d)", slot, brain.skills[slot] or 0))
+end
+-- the aimed skill in progress: returns the buttons, or nil when it is over
+function brain.aimed_tick(now, ar)
+    local a = brain.aimed
+    if not a then return nil end
+    local AIM = brain.aim_bits()
+    local el = now - a.t
+    local n1, n0 = "", ""
+    pcall(function()
+        local fsm = ar:call("get_ActionManager"):get_field("Fsm")
+        n0 = tostring(fsm:call("getCurrentNodeName(System.UInt32)", 0))
+        n1 = tostring(fsm:call("getCurrentNodeName(System.UInt32)", 1))
+    end)
+    local function skill_node(n) return n:find("CustomSkill", 1, true) ~= nil or n:find("_CS%d") ~= nil or n:find("SkillAttack", 1, true) ~= nil end
+    local on = skill_node(n0) or skill_node(n1)
+    brain.aim_goal, brain.aim_goal_t = brain.aim_goal_default(now), now
+    brain.mode = "skill (aimed) " .. tostring(a.slot)
+    if a.phase == "aim" then
+        if el >= (cfg.arisen_brain_aim_settle or 0.45) then a.phase, a.t = "press", now end
+        return AIM
+    elseif a.phase == "press" then
+        if on then a.started = true end
+        if el >= 0.15 then a.phase, a.t = "hold", now end
+        return AIM | brain_flag("Skill" .. a.slot)
+    elseif a.phase == "hold" then
+        if on then
+            a.started = true
+            if not a.ready_t and (n0:find("Ready", 1, true) or n1:find("Ready", 1, true)) then a.ready_t = now end
+        end
+        local done = (a.started and not on)                        -- the skill has run
+            or (a.ready_t and now - a.ready_t >= 0.8)              -- a charged one: let go to loose it
+            or el > 4.0                                            -- cap
+        if not a.started and el > 1.0 then
+            -- the aimed form did not start (not every skill has one): this slot goes back to the hip form for 60 s
+            brain.aimed_block = brain.aimed_block or {}
+            brain.aimed_block[a.slot] = now + 60.0
+            brain_event(string.format("aimed skill slot %d did not start -> hip form for 60 s", a.slot))
+            done = true
+        end
+        if done then
+            if a.started then brain.aimed_ok_n = (brain.aimed_ok_n or 0) + 1 end
+            a.phase, a.t = "rest", now
+            return 0
+        end
+        return AIM
+    else
+        if el >= 0.4 then brain.aimed = nil; return nil end
+        return 0
+    end
+end
+-- Player.update post-hook / LateUpdate: the pawn's setCharacterAimToTarget, for the Arisen the brain drives
+function brain.aim_apply()
+    if not brain.on or not brain.ai or not brain.ar then return end
+    local AIM = brain_flag("AimHold")
+    if AIM == 0 or (brain.want & AIM) == 0 then return end
+    local g = brain.aim_goal
+    if not g or os.clock() - (brain.aim_goal_t or 0) > 0.5 then g = brain.aim_goal_default(os.clock()) end
+    if not g then return end
+    local ar = brain.ar
+    local p
+    if g.work then
+        local okp, v = pcall(g.work.call, g.work, "calcLockOnPos")
+        if okp and v then p = v end
+    end
+    if not p and g.chara then
+        local x, y, z = brain_pos(g.chara)
+        if x then p = { x = x, y = y + (cfg.arisen_brain_aim_h or 1.2), z = z } end
+    end
+    if not p or not (p.x == p.x and p.y == p.y and p.z == p.z) then return end
+    if not brain.aim_nv then brain.aim_nv = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>")) end
+    local nv = brain.aim_nv
+    nv:write_byte(0, 1)
+    nv:write_float(16, p.x + 0.0); nv:write_float(20, p.y + 0.0); nv:write_float(24, p.z + 0.0)
+    ar:call("set_AimTargetPosition", nv)
+    if g.chara then pcall(ar.set_field, ar, "<AimCharacter>k__BackingField", g.chara) end
+    local ax, _, az = brain_pos(ar)
+    if ax then pcall(ar.call, ar, "set_TargetFrontAngleDeg(System.Single)", math.deg(math.atan(p.x - ax, p.z - az)) + 0.0) end
+    brain.aim.n = brain.aim.n + 1
+    brain.aim.last = p
+end
+function brain.aim_apply_safe()
+    local ok, err = pcall(brain.aim_apply)
+    if not ok then
+        brain.aim.err = brain.aim.err + 1; brain.aim.last_err = tostring(err)
+        if brain.aim.err == 1 or brain.aim.err % 300 == 0 then log_msg("Arisen brain aim: " .. tostring(err)) end
+    end
+end
+-- is the brain aiming him while someone else is on screen? (his reticle and aim camera are then not wanted)
+function brain.aiming_for_ai()
+    if not brain.on or not brain.ai or not state.active then return false end
+    local AIM = brain_flag("AimHold")
+    return AIM ~= 0 and (brain.want & AIM) ~= 0
+end
+do
+    local td = sdk.find_type_definition("app.Player")
+    local m = td and td:get_method("update")
+    if m then sdk.hook(m, function(args) end, function(rv) brain.aim_apply_safe(); return rv end) end
+    local dr = td and td:get_method("drawReticle")
+    if dr then
+        sdk.hook(dr, function(args)
+            if cfg.arisen_brain_aimed ~= false and brain.aiming_for_ai() then
+                brain.aim.reticle_skip = brain.aim.reticle_skip + 1
+                return sdk.PreHookResult.SKIP_ORIGINAL
+            end
+        end, function(rv) return rv end)
+    end
+end
+re.on_pre_application_entry("LateUpdateBehavior", function() brain.aim_apply_safe() end)
+
+-- 0.9.180-dev72 (reported: some of the Arisen's skills, such as Explosive Arrow, were aimed at the ground).
+-- The aim point above is not enough: JobArcherArrowShooter.calcTarget (0xba9390) takes AimTargetPosition for a pawn, but for ManualPlayer
+-- while he aims it shoots along the current camera controller's _Position and <Camera>: the player's camera, behind the pawn they play. That
+-- runs in behaviour-tree actions on worker threads (no hook), so, as Split Screen does for player 2's Arisen, those two fields are another
+-- camera's from before UpdateBehavior until before LateUpdateBehavior, only while the brain aims him and 1 s after (the arrow leaves when he
+-- lets go): a camera of DPC's own without a picture, just behind his shoulder, looking at the target. Switch: arisen_brain_eye.
+-- Not covered: Meteor Shot's plane (MainCameraController.get_AxisZ). Check: tools/fakegame/brain_arrow.py.
+brain.eye = { n = 0, restores = 0, err = 0, t = -100 }
+function brain.eye.restore()
+    local e = brain.eye
+    if not e.on then return end
+    e.on = false
+    pcall(function() e.cc:set_field("<Camera>k__BackingField", e.c0) end)
+    pcall(function() e.cc:set_field("_Position", e.p0) end)
+    e.cc, e.c0, e.p0 = nil, nil, nil
+    e.restores = e.restores + 1
+end
+function brain.eye.make()
+    local e = brain.eye
+    if e.go and pcall(function() assert(e.go:call("get_Valid")) end) then return true end
+    e.go, e.cam, e.xf = nil, nil, nil
+    local sm = sdk.get_native_singleton("via.SceneManager")
+    local sc = sm and sdk.call_native_func(sm, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
+    local main = sc and sc:call("findGameObject(System.String)", "MainCamera")
+    if not main then return false end
+    local go = sc:call("findGameObject(System.String)", "DPC_ArisenEye") -- left from before a Reset Scripts
+        or sdk.find_type_definition("via.GameObject"):get_method("create(System.String, via.Folder)"):call(nil, "DPC_ArisenEye", main:call("get_Folder"))
+    if not go then return false end
+    local T = sdk.typeof("via.Camera")
+    local cam = go:call("getComponent(System.Type)", T) or go:call("createComponent(System.Type)", T)
+    if not cam then return false end
+    e.go, e.cam, e.xf = go:add_ref(), cam:add_ref(), go:call("get_Transform"):add_ref()
+    return true
+end
+function brain.eye.put()
+    local e, now = brain.eye, os.clock()
+    if cfg.arisen_brain_eye == false or e.err >= 20 or not brain.ar then return end
+    if brain.aiming_for_ai() then e.t = now
+    elseif not (brain.on and brain.ai and state.active) or now - e.t > 1.0 then return end
+    local g = brain.aim_goal
+    if not g or now - (brain.aim_goal_t or 0) > 0.5 then g = brain.aim_goal_default(now) end
+    if not g then return end
+    local p
+    if g.work then
+        local okp, v = pcall(g.work.call, g.work, "calcLockOnPos")
+        if okp and v then p = v end
+    end
+    if not p and g.chara then
+        local x, y, z = brain_pos(g.chara)
+        if x then p = { x = x, y = y + (cfg.arisen_brain_aim_h or 1.2), z = z } end
+    end
+    local ax, ay, az = brain_pos(brain.ar)
+    if not p or not ax then return end
+    ay = ay + 1.4
+    local dx, dy, dz = p.x - ax, p.y - ay, p.z - az
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if not (d == d) or d < 0.3 then return end
+    dx, dy, dz = dx / d, dy / d, dz / d
+    local cm = sdk.get_managed_singleton("app.CameraManager")
+    local mcc = cm and cm:call("getMainCameraController", 0) -- the role: without it the game gives nil (dev72 did nothing for that)
+    local cc = mcc and mcc:get_field("_CurrentCameraController")
+    local c0, p0 = cc and cc:get_field("<Camera>k__BackingField"), cc and cc:get_field("_Position")
+    if not (c0 and p0) then error("no camera controller") end -- told, not skipped: dev72 stayed off without a word
+    if not e.make() then error("no camera of its own") end
+    -- a camera looks along minus its Z: turned by the heading + 180 degrees, then down
+    local hy, hp = (math.atan(dx, dz) + math.pi) * 0.5, math.asin(math.max(-1.0, math.min(1.0, dy))) * 0.5
+    local sy, cy, sp, cp = math.sin(hy), math.cos(hy), math.sin(hp), math.cos(hp)
+    local pos = Vector3f.new(ax - dx, ay - dy, az - dz)
+    -- written as Split Screen writes its own cameras (write_pose): the object has no parent, so its own place and rotation are the world's;
+    -- the world matrix too, the engine makes that one only once a frame
+    local q = { cy * sp, sy * cp, -sy * sp, cy * cp } -- x, y, z, w
+    local t, o = e.xf, { pos.x, pos.y, pos.z }
+    for r = 0, 2 do
+        local x, y, z = R.qrot(q, r == 0 and 1 or 0, r == 1 and 1 or 0, r == 2 and 1 or 0)
+        local at = 0x80 + r * 16
+        t:write_float(at, x); t:write_float(at + 4, y); t:write_float(at + 8, z); t:write_float(at + 12, 0.0)
+    end
+    for i = 1, 3 do t:write_float(0xAC + i * 4, o[i]); t:write_float(0x2C + i * 4, o[i]) end
+    t:write_float(0xBC, 1.0)
+    for i = 1, 4 do t:write_float(0x3C + i * 4, q[i]) end
+    e.cc, e.c0, e.p0, e.on = cc, c0, Vector3f.new(p0.x, p0.y, p0.z), true
+    cc:set_field("<Camera>k__BackingField", e.cam)
+    cc:set_field("_Position", pos)
+    e.n = e.n + 1
+end
+re.on_pre_application_entry("UpdateBehavior", function()
+    brain.eye.restore()
+    local ok, err = pcall(brain.eye.put)
+    if not ok then
+        brain.eye.restore()
+        brain.eye.err = brain.eye.err + 1; brain.eye.last_err = tostring(err)
+        if brain.eye.err == 1 then log_msg("Arisen brain eye: " .. tostring(err)) end
+    end
+end)
+re.on_pre_application_entry("LateUpdateBehavior", brain.eye.restore)
+re.on_script_reset(brain.eye.restore)
+
+-- 0.9.180-dev74: the AI Arisen's guided lance (Flame Lance) took the player's camera along (seen in the running game: every swing of the
+-- picture, up to 7 m in a frame, was one of his lances) and the player's stick steered it. FlameLanceController.setupCamera only asks whether
+-- he is ManualPlayer; FollowCameraController.startRequest then moves the main camera (1 behind the lance, 2 behind its burst). Both are
+-- kept from it while nobody plays him, and the lance flies where it was shot. An Arisen of player 2+ in split: Split Screen's own hook.
+-- The hook may run off the main thread: it only reads a flag and leaves the object. Switch: arisen_brain_lance. Check: brain_lance.py.
+brain.lance = { n = 0, on = false }
+re.on_pre_application_entry("UpdateBehavior", function()
+    local l = brain.lance
+    -- nobody plays the Arisen (not brain.on: a lance can still fly when the battle ends)
+    l.on = false
+    if cfg.arisen_brain_lance ~= false then
+        pcall(function()
+            local ar = sdk.get_managed_singleton("app.CharacterManager"):call("get_ManualPlayer")
+            local his, any = addr_of(ar), false
+            for _, ch in pairs(R.players()) do
+                any = true
+                if addr_of(ch) == his then return end
+            end
+            l.on = any and his ~= nil
+        end)
+    end
+    local go = l.go
+    if not go then return end
+    l.go = nil
+    pcall(function()
+        local sh = sdk.is_managed_object(go) and go:call("getComponent(System.Type)", sdk.typeof("app.Job08ShellAdditionalFlameLance"))
+        if sh then sh:set_field("IsControllFinish", true) end
+    end)
+    pcall(function() go:release() end)
+end)
+do
+    local td = sdk.find_type_definition("app.FollowCameraController")
+    local m = td and td:get_method("startRequest")
+    if m then
+        sdk.hook(m, function(args)
+            local l = brain.lance
+            if not l.on then return end
+            local id = sdk.to_int64(args[4]) & 0xFFFFFFFF -- (requester, id, target)
+            if id ~= 1 and id ~= 2 then return end
+            if id == 1 and not l.go then
+                local go = sdk.to_managed_object(args[5])
+                if go then l.go = go:add_ref() end
+            end
+            l.n = l.n + 1
+            return sdk.PreHookResult.SKIP_ORIGINAL
+        end, function(rv) return rv end)
+    end
+end
+
+-- 0.9.180-dev75 (reported: the player's screen shook from one of the AI Arisen's big arrow skills). The game shakes the main camera for
+-- ManualPlayer's bow only (held at full draw: ActionShakeReticleController.setCameraShake; Full Blast, Meteor Shot), with his GameObject
+-- as the shake's _Target; a pawn's bow never does. While player 1 plays a pawn that picture is not his, so his shakes are taken out
+-- before the late update draws them. They are asked for on worker threads: no hook there, the list is read here, on the main thread.
+-- On one shared screen with the Arisen played, the camera is everybody's: left. Blasts in the world have no _Target and stay.
+-- Switch: arisen_shake_own. Check: tools/fakegame/brain_shake.py.
+brain.shake = { n = 0, err = 0 }
+function brain.shake.tick()
+    if cfg.arisen_shake_own == false or not state.active then return end
+    local ar = sdk.get_managed_singleton("app.CharacterManager"):call("get_ManualPlayer")
+    local his = addr_of(ar)
+    if not his then return end
+    local ps = R.players()
+    if not ps[1] or addr_of(ps[1]) == his then return end
+    local split = rawget(_G, "DPC_SplitScreen")
+    if not (split and split.active) then
+        for _, ch in pairs(ps) do if addr_of(ch) == his then return end end
+    end
+    local td = sdk.find_type_definition("app.VibrationCameraHelper")
+    local f = td and td:get_field("_VibCam")
+    local vm = f and f:get_data(nil)
+    local l = vm and vm:get_field("_VibrationCameraDataList")
+    if not l then return end
+    local n = l:call("get_Count") or 0
+    if n == 0 then return end
+    local go = addr_of(ar:call("get_GameObject"))
+    for i = n - 1, 0, -1 do
+        local d = l:call("get_Item", i)
+        local t = d and d:get_field("_Target")
+        if t and addr_of(t) == go then l:call("RemoveAt", i); brain.shake.n = brain.shake.n + 1 end
+    end
+end
+re.on_pre_application_entry("LateUpdateBehavior", function()
+    if brain.shake.err >= 20 then return end
+    local ok, e = pcall(brain.shake.tick)
+    if not ok then
+        brain.shake.err = brain.shake.err + 1; brain.shake.last_err = tostring(e)
+        if brain.shake.err == 1 then log_msg("Arisen's camera shakes: " .. tostring(e)) end
+    end
+end)
+
+-- ---- guard / dodge -------------------------------------------------------------------------------------------
+brain.def = { scans = 0, hits = 0, guards = 0, dodges = 0, escapes = 0, passes = 0, err = 0 }
+-- the main pawn's personality -> PawnUtil.getAttackDefensePercent (DefenseInfo: _DefenseActionPercent, _EscapePercent)
+function brain.def_percent(now)
+    local d = brain.def
+    if d.pct and now < (d.pct_t or 0) then return d.pct, d.esc end
+    d.pct_t = now + 10.0
+    local pct, esc
+    pcall(function()
+        local main = get_party()[1]
+        local go = main and main.chara:call("get_GameObject")
+        local per = go and go:call("getComponent(System.Type)", sdk.typeof("app.Personality"))
+        local id = per and per:get_field("_PersonalityID")
+        local td = sdk.find_type_definition("app.PawnUtil")
+        local m = td and td:get_method("getAttackDefensePercent")
+        local info = (id and m) and m:call(nil, id) or nil
+        if info then pct, esc = info:get_field("_DefenseActionPercent"), info:get_field("_EscapePercent") end
+    end)
+    local function norm(v) if type(v) ~= "number" then return nil end; if v > 1.0 then v = v / 100.0 end; return math.max(0.0, math.min(1.0, v)) end
+    d.pct = norm(pct) or (cfg.arisen_brain_defend_pct or 0.6)
+    d.esc = norm(esc) or (cfg.arisen_brain_escape_pct or 0.5)
+    return d.pct, d.esc
+end
+-- The enemy attack whose area holds the Arisen, read from a party pawn's tactical area (IsAttackNoticeArea's
+-- steps). Returns { chara, guardable, notice, homing } or nil.
+function brain.def_scan(ar)
+    local d = brain.def
+    d.scans = d.scans + 1
+    local xf = ar:call("get_Transform")
+    local up = xf and xf:call("get_UniversalPosition")
+    if not up then return nil end
+    local mine = {}
+    local function mark(c) pcall(function() mine[c:get_address()] = true end) end
+    mark(ar)
+    local party = get_party()
+    for _, e in ipairs(party) do if e.chara then mark(e.chara) end end
+    for _, e in ipairs(party) do
+        local area
+        pcall(function()
+            local ctl = e.pawn and e.pawn:call("get_PawnTacticalAreaController")
+            if ctl and ctl:call("get_IsEnable") ~= false then area = ctl:call("get_CachedTacticalArea") end
+        end)
+        local nodes = area and area:call("getNode(via.Position)", up)
+        local nn = nodes and nodes:call("get_Count") or 0
+        if nn > 0 then
+            local best
+            for i = 0, nn - 1 do
+                local node = nodes:call("get_Item", i)
+                local infos = node and node:call("getInfo(app.TacticalInfoFlags)", 3)
+                local ni = infos and infos:call("get_Count") or 0
+                for j = 0, ni - 1 do
+                    local info = infos:call("get_Item", j)
+                    if info and info:call("get_Enable") ~= false then
+                        local go = info:call("get_Owner")
+                        local ch = go and go:call("getComponent(System.Type)", sdk.typeof("app.Character"))
+                        if not ch and go then
+                            local sh = go:call("getComponent(System.Type)", sdk.typeof("app.Shell"))
+                            ch = sh and sh:call("get_OwnerCharacter")
+                        end
+                        if ch and not mine[ch:get_address()] and brain_alive(ch) then
+                            local tn = ""
+                            pcall(function() tn = info:get_type_definition():get_full_name() end)
+                            local notice = tn:find("Notice", 1, true) ~= nil
+                            local ud = info:call("get_UserData")
+                            local unguard, homing = false, false
+                            if ud then
+                                if notice then
+                                    unguard = ud:get_field("_IgnoreDefense") == true
+                                    homing = ud:get_field("_IsHomingShell") == true
+                                else
+                                    local fl = ud:get_field("AttackFlag")
+                                    unguard = type(fl) == "number" and (fl & 8) ~= 0
+                                end
+                            end
+                            local hit = { chara = ch, guardable = not unguard, notice = notice, homing = homing }
+                            if not best or (best.guardable and not hit.guardable) then best = hit end
+                        end
+                    end
+                end
+            end
+            return best -- his position is inside this pawn's area: its answer stands
+        end
+    end
+    return nil
+end
+-- Called from brain_tick while he fights. Returns handled, want, sx, sy, mag.
+function brain.defend(ar, now, ax, az, busy)
+    if cfg.arisen_brain_defend == false then return false end
+    local d = brain.def
+    if now >= (d.next or 0) then
+        d.next = now + 0.1
+        local ok, r = pcall(brain.def_scan, ar)
+        if not ok then
+            d.err = d.err + 1; d.last_err = tostring(r)
+            if d.err == 1 or d.err % 100 == 0 then log_msg("Arisen brain defend: " .. tostring(r)) end
+            r = nil
+        end
+        d.hit = r
+        if r then d.last_seen = now; d.hits = d.hits + 1 end
+    end
+    local hit = d.hit
+    -- one roll per attack, as checkCanDefenceAction does (a new attacker, or after 0.6 s clear)
+    if hit and (not d.ep or d.ep.chara ~= hit.chara or now - (d.ep.seen or 0) > 0.6) then
+        local pct, esc = brain.def_percent(now)
+        local r = math.random()
+        d.ep = { chara = hit.chara, t = now, defend = r < pct, escape = r < esc, done = false, guardable = hit.guardable }
+        if not d.ep.defend and not d.ep.escape then d.passes = d.passes + 1 end
+    end
+    local ep = d.ep
+    if hit and ep then ep.seen = now; ep.guardable = hit.guardable end
+    if not ep or (not hit and now - (ep.seen or 0) > (cfg.arisen_brain_guard_linger or 0.25)) then return false end
+    if busy then return false end
+    local cx, _, cz = brain_pos(ep.chara)
+    if not cx then return false end
+    local yaw_to = math.atan(cx - ax, cz - az)
+    local guardable = ep.guardable ~= false
+    local job = brain.fjob
+    if job == 1 and ep.defend and guardable then
+        if now - ep.t > (cfg.arisen_brain_guard_max or 3.0) then return false end
+        if not ep.done then ep.done = true; d.guards = d.guards + 1; brain_event("guard against " .. tostring(call(ep.chara, "get_CharaIDString"))) end
+        brain.mode = "guard"
+        pcall(ar.call, ar, "set_TargetFrontAngleDeg(System.Single)", math.deg(yaw_to) + 0.0)
+        return true, brain_flag("JobSpecialAction"), 0.0, 0.0, 0.0
+    end
+    if job == 4 and ep.defend then
+        if ep.done and now - (ep.dodge_t or 0) > 0.35 then return false end
+        if not ep.done then ep.done = true; ep.dodge_t = now; d.dodges = d.dodges + 1; brain_event("dodge away from " .. tostring(call(ep.chara, "get_CharaIDString"))) end
+        brain.mode = "dodge"
+        local sx, sy = brain_stick_for(yaw_to + math.pi)
+        local w = (now - ep.dodge_t < 0.12) and brain_flag("JobSpecialAction") or 0
+        return true, w, sx, sy, 1.0
+    end
+    if ep.escape and not state.arisen_stay then
+        -- like move.ApproachEscapePoint: out of the area (while it still holds him), 2.5 s at most
+        if now - ep.t > (cfg.arisen_brain_escape_max or 2.5) or (ep.done and not hit) then return false end
+        if not ep.done then ep.done = true; d.escapes = d.escapes + 1; brain_event("out of the attack of " .. tostring(call(ep.chara, "get_CharaIDString"))) end
+        brain.mode = "escape"
+        local sx, sy = brain_stick_for(yaw_to + math.pi)
+        return true, 0, sx, sy, 1.0
+    end
+    return false
+end
+
 local function brain_tick()
     local was_on = brain.on
     brain.on = false
@@ -649,7 +1144,7 @@ local function brain_tick()
         brain.lock = nil
         pcall(function()
             local pl = ar:get_GameObject():call("getComponent(System.Type)", sdk.typeof("app.Player"))
-            brain.lock = pl and pl:call("get_LockOnCtrl")
+            brain.lock = pl and R.player_lock(pl)
         end)
         local sk = get_skills(brain.ar_human, brain.job)
         brain.skills = { sk[1], sk[2], sk[3], sk[4], sk[5], sk[6] } -- v0.9.55: all six weapon skill slots (5 / 6 = the Skill5 / Skill6 flags)
@@ -659,6 +1154,7 @@ local function brain_tick()
     if brain.pip_addr == 0 or not brain.ar_input then brain.mode = "no input processor"; return end
     if call(ar, "get_IsDead") then brain.mode = "dead"; return end
     brain.on = true
+    brain.ai = (rb == nil) -- the brain's own decisions (not player 2's controller or a robot script on him)
     if not was_on then
         brain_event("ON (job " .. tostring(brain.job) .. ")")
         brain.prev, brain.next_skill = 0, now + 2.0
@@ -677,11 +1173,13 @@ local function brain_tick()
     if not ax then return end
     local pawn = state.active and state.pawn_chara or nil
     local px, _, pz = nil, nil, nil
-    if pawn then px, _, pz = brain_pos(pawn) end
+    local lead, called = pawn, false
+    if pawn and R.ar_lead then lead, called = R.ar_lead() end -- dev45: whoever called him last, player 1's pawn otherwise
+    if lead then px, _, pz = brain_pos(lead) end
 
     if now >= brain.next_scan then
         brain.next_scan = now + 0.3
-        brain.target = brain_pick(ax, az, px, pz)
+        brain.target = not called and brain_pick(ax, az, px, pz) or nil -- called: he breaks off and comes
         brain.target_id = brain.target and tostring(call(brain.target, "get_CharaIDString")) or "-"
         brain.lock_work = nil
         brain.aim_work = nil
@@ -949,6 +1447,11 @@ local function brain_tick()
                     if brain.qs then want = brain_flag("JobSpecialAction") end
                 end
             end
+        elseif brain.aimed then
+            -- an aimed skill in progress (brain.aimed_tick): aim, press, hold, let go
+            want = brain.aimed_tick(now, ar) or 0
+            brain.prog_t = now
+            brain.no_shot_until = math.max(brain.no_shot_until or 0, now + 0.3)
         elseif brain.style == "melee" then
             local reach = (cfg.arisen_brain_melee_reach or 2.3) + ((brain.fjob == 5) and 0.4 or 0.0)
             -- a big target's body stops him short of its centre: no progress while close counts as "in reach"
@@ -1094,7 +1597,7 @@ local function brain_tick()
             -- drew his reticle over the player's screen; it stays behind arisen_brain_ma_aim. Conversion still runs.
             local ma_w = nil
             if brain.fjob == 8 and cfg.arisen_brain_ma ~= false then
-                if cfg.arisen_brain_ma_aim then ma_w = brain.ma_tick(now, ar) else ma_w = brain.ma_conv_tick(now, ar) end
+                if brain.ma_aim_on() then ma_w = brain.ma_tick(now, ar) else ma_w = brain.ma_conv_tick(now, ar) end
             end
             if ma_w then
                 want = ma_w
@@ -1140,6 +1643,15 @@ local function brain_tick()
                             brain.press_t, brain.press_slot = now, slot
                             if not brain.press_retry then brain.press_tries = 0 end
                             brain.press_retry = false
+                        end
+                        if brain.aimed_on() and brain.AIMED_JOB[brain.fjob] and now >= ((brain.aimed_block or {})[slot] or 0) then
+                            -- the aimed form, as an Archer pawn's skill command aims (see brain.aim_apply)
+                            brain.aimed_start(slot, now)
+                            brain.next_skill = now + (cfg.arisen_brain_skill_cd or 7.0)
+                            brain.no_shot_until = now + 1.0
+                            brain.skill_uses = brain.skill_uses + 1
+                            want = brain.aimed_tick(now, ar) or 0
+                            break
                         end
                         brain.skill_bits = brain_flag("Skill" .. slot) | brain_flag("Shift1") | brain_flag("Shift2")
                         brain.skill_until = now + (cfg.arisen_brain_skill_hold or 0.5)
@@ -1205,10 +1717,11 @@ local function brain_tick()
         brain.mode = stay and "wait" or "idle"
         -- v0.9.64 no enemy: a caster tops the party up, answers the Help order and cures debilitations
         local tending = false
-        if brain.fjob == 8 and brain.ma_try_remedy(now, ar, ax, az) then
+        if called then -- dev45: first he comes
+        elseif brain.fjob == 8 and brain.ma_try_remedy(now, ar, ax, az) then
             tending = true; brain.mode = "revive (Remedy Arrow)"; want = brain.ma_want
         end
-        if brain.style == "caster" then
+        if brain.style == "caster" and not called then
             if now < (brain.heal_hold_until or 0) then
                 tending = true; brain.mode = "heal (Anodyne)"; want = brain_flag("AttackL")
             elseif now < brain.skill_until then
@@ -1224,16 +1737,36 @@ local function brain_tick()
         elseif pawn and px and not stay and cfg.arisen_brain_follow then
             local dx, dz = px - ax, pz - az
             local d = math.sqrt(dx * dx + dz * dz)
-            local fd = cfg.arisen_follow_dist or 7.0
+            local fd = called and 2.5 or cfg.arisen_follow_dist or 7.0
             if d > fd or (brain.following and d > fd - 2.0) then
                 brain.following = true
                 brain.mode = "follow"
                 sx, sy = brain_stick_for(math.atan(dx, dz))
                 mag = 1.0
-                if d > 14.0 then want = want | brain_flag("Dash") end
+                if d > (called and 6.0 or 14.0) then want = want | brain_flag("Dash") end
             else
                 brain.following = false
             end
+        end
+    end
+    -- guard / dodge / escape when an enemy attack's area holds him (brain.defend, the pawns' own check)
+    if t then
+        local busy = (brain.aimed and brain.aimed.started) or (brain.style == "caster" and brain.cast_node ~= nil)
+            or (brain.order_until and now < brain.order_until)
+        if not busy then
+            pcall(function()
+                local fsm = ar:call("get_ActionManager"):get_field("Fsm")
+                local n = tostring(fsm:call("getCurrentNodeName(System.UInt32)", 0)) .. "|" .. tostring(fsm:call("getCurrentNodeName(System.UInt32)", 1))
+                busy = n:find("_CS%d") ~= nil or n:find("SkillAttack", 1, true) ~= nil
+            end)
+        end
+        local okd, h, dw, dsx, dsy, dmag = pcall(brain.defend, ar, now, ax, az, busy)
+        if not okd then
+            brain.def.err = brain.def.err + 1; brain.def.last_err = tostring(h)
+        elseif h then
+            want, sx, sy, mag = dw, dsx, dsy, dmag
+            if brain.aimed and not brain.aimed.started then brain.aimed = nil end
+            brain.prog_t = now
         end
     end
     -- Unstick (0.9.11): any full-stick move is checked for progress. The tester: backing off into a wall, he kept
@@ -1416,7 +1949,7 @@ end
 -- buttons to hold, or nil when there is nothing to do.
 brain.ma_try_remedy = function(now, ar, ax, az)
     if not (cfg.arisen_brain_ma ~= false and cfg.arisen_brain_skills and ax) then return false end
-    if cfg.arisen_brain_ma_remedy_assist == false and not cfg.arisen_brain_ma_aim then return false end
+    if cfg.arisen_brain_ma_remedy_assist == false and not brain.ma_aim_on() then return false end
     local w = brain.ma_remedy(now, ar, ax, az)
     brain.ma_want = w or 0
     return w ~= nil
@@ -1468,7 +2001,7 @@ brain.ma_remedy = function(now, ar, ax, az)
         pcall(function() ar:call("get_HumanActionSelector"):call("requestDrawWeapon") end)
     end
     local el = now - r.t
-    if not cfg.arisen_brain_ma_aim then
+    if not brain.ma_aim_on() then
         -- v0.9.104 without aiming (the game has Job08_LifeReturnWithoutAim): face him, then shift + the skill
         -- v0.9.108 assisted Remedy Arrow (decision: try option 2, drop it if that fails). A real revive needs an
         -- aimed, fully charged arrow that hits, and aiming is the on-screen camera's, which is the player's while
@@ -1514,6 +2047,7 @@ brain.ma_remedy = function(now, ar, ax, az)
         end
         return 0
     end
+    brain.aim_goal, brain.aim_goal_t = { work = r.work, chara = r.chara }, now -- the aimed arrow goes to him
     if r.phase == "turn" then
         if el >= 0.7 then r.phase, r.t = "aim", now end
         return 0
@@ -1728,11 +2262,13 @@ end
 R.ar_lock_remove = function(why)
     if not R.ar_lock then return end
     local param, shared = R.ar_lock_param, R.ar_lock_shared
+    R.ar_lend_back()
     pcall(function()
         if param and shared then param:set_field("LockOnCtrl", shared) end
     end)
     pcall(function() R.ar_lock:call("clearLockOn") end)
     R.ar_lock, R.ar_lock_param, R.ar_lock_shared = nil, nil, nil
+    R.ar_lock_was_played = nil
     R.ar_lock_removed = (R.ar_lock_removed or 0) + 1
     if why then log_msg("Arisen's own lock-on removed (" .. tostring(why) .. ")") end
 end
@@ -1771,7 +2307,22 @@ R.ar_lock_get = function()
     log_msg("Arisen has his own lock-on while the pawn is played")
     return R.ar_lock
 end
+-- 0.9.180-dev47 (reported: player 2 on a Magick Archer Arisen got no target rings in his view): with a player on the Arisen
+-- there is no brain target, so the clear below emptied this lock-on every frame. The game's own steps fill and keep it (his input
+-- processor: PlayerInputProcessor.update -> clearLockOnIfNeeded, the searches of his attacks and skills), and the Magick
+-- Archer's aim adds one target after another to it (Job08InputProcessor.processUpdateAimMultiLockOn): never more than one
+-- was left. In split screen, where he has his own view, it is left to the game while a player plays him. Switch: ar_player_lock.
+R.ar_split_p2 = function() -- split screen with the Arisen played by player 2+
+    return R.views_on ~= nil and R.views_on() == true and R.arisen_played_by_p2 ~= nil and R.arisen_played_by_p2() == true
+end
+R.ar_lock_played = function() return cfg.ar_player_lock ~= false and R.ar_split_p2() end
 R.ar_lock_apply = function(own)
+    local pl = R.ar_lock_played()
+    if pl ~= (R.ar_lock_was_played == true) then -- changing hands: nobody inherits the other's target
+        R.ar_lock_was_played = pl
+        R.ar_lock_drop(own)
+    end
+    if pl then R.ar_lock_game_n = (R.ar_lock_game_n or 0) + 1; return end
     -- the brain's target (or the Remedy Arrow's downed pawn); none: an empty lock-on
     local rw = brain.fjob == 8 and brain.ma_r and os.clock() < (brain.ma_r.lock_until or 0) and brain.ma_r.work or nil
     local work = rw
@@ -1789,6 +2340,44 @@ R.ar_lock_apply = function(own)
         end
     end)
 end
+-- 0.9.180-dev50 (recorded: solo, every Recovery Arrow left with its target; split screen, TargetObject nil and the downed pawn
+-- missed). His ACTIONS do not read the input processor's lock-on: DD2.exe, 58 methods (the bows' shooters, spells, createShell of
+-- most vocations) take the manual player's app.Player.LockOnCtrl. That is the game's one, which a played pawn keeps (above), so player
+-- 2's Arisen showed his own targets and shot at player 1's. While he is played in split screen, app.Player holds his own lock-on
+-- during the behaviour update, where the actions run; the late update (the main camera's lock, app.Player.lateUpdate) has the
+-- game's again. A pawn's actions never read app.Player (they take the blackboard's target). Switch: ar_player_lock.
+R.ar_lend = { n = 0, err = 0 }
+R.ar_lend_back = function()
+    local l = R.ar_lend
+    if not l.pl then return end
+    local pl, lk = l.pl, l.lk
+    l.pl, l.lk = nil, nil
+    local ok, err = pcall(pl.set_field, pl, "<LockOnCtrl>k__BackingField", lk)
+    if not ok then l.err, l.last_err = l.err + 1, tostring(err) end
+end
+-- the game's one lock-on, also while his own is lent (possession and the brain ask for it)
+R.player_lock = function(pl)
+    if R.ar_lend.pl then return R.ar_lend.lk end
+    return pl and pl:call("get_LockOnCtrl")
+end
+re.on_pre_application_entry("UpdateBehavior", function()
+    R.ar_lend_back()
+    if not (R.ar_lock and R.ar_lock_want() and R.ar_lock_played()) then return end
+    local l = R.ar_lend
+    if l.err >= 50 then return end
+    local ok, err = pcall(function()
+        local cm = sdk.get_managed_singleton("app.CharacterManager")
+        local pl = cm and cm:call("get_ManualPlayerPlayer")
+        local lk = pl and pl:get_field("<LockOnCtrl>k__BackingField")
+        if not lk or same_obj(lk, R.ar_lock) or not same_obj(R.ar_lock_param:get_field("LockOnCtrl"), R.ar_lock) then return end
+        l.pl, l.lk = pl, lk
+        pl:set_field("<LockOnCtrl>k__BackingField", R.ar_lock)
+        l.n = l.n + 1
+    end)
+    if not ok then R.ar_lend_back(); l.err, l.last_err = l.err + 1, tostring(err) end
+end)
+re.on_pre_application_entry("LateUpdateBehavior", function() R.ar_lend_back() end)
+re.on_script_reset(function() R.ar_lend_back() end)
 local function brain_lock_apply()
     if cfg.arisen_own_lockon then -- v0.9.168
         local own = R.ar_lock_get()

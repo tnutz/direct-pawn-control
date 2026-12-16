@@ -106,11 +106,16 @@ re.on_pre_application_entry("UpdateBehavior", function()
             -- released (or changed) before the hold time: that was a tap, so give the order the game asked for
             if dh.dir and not dh.fired and dh.order and dh.pc then
                 local pc, order = dh.pc, dh.order
+                if state.active and state.pawn_chara then -- dev30: player 1's pawn gives it, not the Arisen
+                    R.ord_give(state.pawn_chara, order, "player 1", { native_gesture = true })
+                else
                 R.ord_bypass = true
                 local okr, errr = pcall(pc.call, pc, "tryUpdatePawnOrder(app.PawnOrderController.PawnOrder)", order)
                 R.ord_bypass = false
                 R.ord_replays = (R.ord_replays or 0) + 1
                 if not okr then dev_error("order replay", errr) end
+                R.ord_lead(state.arisen_chara, order)
+                end
             end
             if dh.dir and dh.fired then R.ord_block_raw = true; R.dh_cmd = nil
             elseif dh.dir and R.dh_cmd then R.cmd_replay, R.dh_cmd = R.dh_cmd, nil end -- a tap: the mod's own reactions to the order
@@ -123,8 +128,16 @@ re.on_pre_application_entry("UpdateBehavior", function()
             dh.order = nil
             R.hold = dir
             R.holds = (R.holds or 0) + 1
+            -- 0.9.180-dev30: up = Explore while a pawn
+            -- is played; down = high five when others play too (alone it stays "back to the Arisen")
+            if state.active and (dir == "up" or (dir == "down" and R.cp and R.cp.on and cfg.order_holds ~= false)) then
+                R.hold = nil
+                R.ord_give(state.pawn_chara, dir == "up" and 6 or 5, "player 1")
+            end
         end
     end
+    local oko, erro = pcall(R.ord_tick)
+    if not oko then R.ord.frame = nil; dev_error("orders", erro) end
     R.cap_tick()
     R.hint_tick()
     quick.hold_tick()
@@ -146,13 +159,15 @@ re.on_pre_application_entry("UpdateBehavior", function()
                 if cfg.coop_p2_switch and state.active and not (R.cp and R.cp.on and not R.cp_quiet_ok()) then
                     local nxt = R.next_pawn_only(get_party())
                     if nxt then
-                        log_msg("Co-op: player 2 switches to " .. tostring(nxt.name))
+                        log_msg("Co-op: player " .. R.person(R.main_seat()) .. " switches to " .. tostring(nxt.name))
                         cfg.selected_pawn_idx = nxt.idx
                         save_cfg()
                         start_possession(nxt.idx)
                         coop.pawn_idx = nxt.idx
                         coop_write_status()
-                        R.note = { text = "Co-op: player 2 plays " .. tostring(state.pawn_name), t_end = os.clock() + 3.0 }
+                        R.note = { text = "Co-op: player " .. R.person(R.main_seat()) .. " plays " .. tostring(state.pawn_name), t_end = os.clock() + 3.0 }
+                    else
+                        R.note = { text = R.cp_label(R.main_seat()) .. ": nobody else to take", t_end = os.clock() + 2.0 }
                     end
                 end
             elseif cfg.coop_any and R.cp and R.cp.on then
@@ -184,7 +199,10 @@ re.on_pre_application_entry("UpdateBehavior", function()
             end
         end
     end
-    if R.hold == "down" and state.active then toggle_possession() end
+    -- dev54: in co-op "back to the Arisen" is a change of characters (or "he is player 3's"); letting the pawn go here ended co-op
+    if R.hold == "down" and state.active then
+        if cfg.coop_any and R.cp and R.cp.on then R.jump_to("arisen", "the Arisen") else toggle_possession() end
+    end
     -- v0.9.150: couch co-op has its own key (Ctrl+F6 by default; with or without Ctrl, as it was chosen) and an
     -- optional controller combination. The take-control key does nothing while Ctrl is held, as before.
     local coop_key = R.key_hit("coop")
@@ -200,7 +218,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
             R.tp.start_pad = coop_key and R.p1_start_pad and R.p1_start_pad(os.clock()) or nil
             if R.tp.start_pad then log_msg(string.format("Co-op from the key with player 1 on a controller (%X): player 1 keeps it", R.tp.start_pad & 0xFFFFFF)) end
         end
-        coop_toggle()
+        coop_toggle(coop_key)
     elseif R.key_hit("toggle_possess") or pad_combo_pressed(cfg.pad.toggle_possess) or R.hold == "up" then
         if cfg.coop_any and R.cp and R.cp.on then
             -- v0.9.171: in co-op F6 is player 1's next character (it used to end co-op). 0.9.179-dev6: or the one he
@@ -289,6 +307,8 @@ re.on_pre_application_entry("UpdateBehavior", function()
                 elseif R.sel_kind == "pawn" and R.sel_idx ~= nil and R.sel_idx ~= state.pawn_idx then
                     local idx = R.sel_idx
                     guarded_tick("quick_skill", function() quick_skill(n, idx) end)
+                elseif R.ar_is_played() then -- dev54: he is somebody's: the order would press their buttons
+                    R.note = { text = "The Arisen is player " .. R.person(2) .. "'s", t_end = os.clock() + 2.0 }
                 else
                     brain.order_slot, brain.order_until = n, os.clock() + (cfg.arisen_brain_skill_hold or 0.5)
                     brain.order_bits = brain_flag("Skill" .. n) | brain_flag("Shift1") | brain_flag("Shift2")
@@ -344,11 +364,17 @@ re.on_pre_application_entry("UpdateBehavior", function()
     end
     -- v0.8.9: get_IsDown is also true for an ordinary knockdown from a hit, which released possession mid-fight
     -- (user report). Only release when dead, or knocked down with no HP left (the revivable "dying" state).
-    if call(state.pawn_chara, "get_IsDead") then
+    if R.chara_gone(state.pawn_chara) then
+        if R.main_gone() then return end -- dev60: co-op goes on with somebody else
+        release_possession("possessed pawn gone")
+        return
+    end
+    local stays = R.down_stays() -- dev60: in co-op the player keeps a character who is down (R.main_down_tick, below)
+    if not stays and call(state.pawn_chara, "get_IsDead") then
         release_possession("possessed pawn dead")
         return
     end
-    if call(state.pawn_chara, "get_IsDown") and (call(state.pawn_chara, "get_Hp") or 1) <= 0 then
+    if not stays and call(state.pawn_chara, "get_IsDown") and (call(state.pawn_chara, "get_Hp") or 1) <= 0 then
         release_possession("possessed pawn downed (0 HP)")
         return
     end
@@ -360,6 +386,8 @@ re.on_pre_application_entry("UpdateBehavior", function()
         release_possession("cutscene started")
         return
     end
+    local is_down = R.main_down_tick()
+    if not state.active then return end
 
     -- v0.9.95: the lock-on must stay the played pawn's. Seen live: it had gone back to the Arisen mid-possession
     -- (telemetry lock_chara = ch100000_00), so the pawn's attacks looked for targets around the Arisen.
@@ -376,7 +404,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
     end
 
     -- 3. Keep Pawn AI suppressed & Camera locked onto Pawn
-    if cfg.sub_suppress_ai then
+    if cfg.sub_suppress_ai and not is_down then
         if tr then write_trace(string.format("f%d: set_pawn_ai_suppressed", state.frames_since_start)) end
         set_pawn_ai_suppressed(state.pawn_chara, state.pawn_obj, true, false)
     end
@@ -391,7 +419,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
     R.p1cam_was = p1cam
 
     -- 4. In Mode 2 / Mode 3, run ActionSelector / Locomotion Puppeteer
-    if cfg.control_mode == 2 or cfg.control_mode == 3 then
+    if (cfg.control_mode == 2 or cfg.control_mode == 3) and not is_down then
         if tr then write_trace(string.format("f%d: update_puppeteer_controls begin", state.frames_since_start)) end
         guarded_tick("update_puppeteer_controls", update_puppeteer_controls, is_first_frame)
         if tr then write_trace(string.format("f%d: update_puppeteer_controls done", state.frames_since_start)) end

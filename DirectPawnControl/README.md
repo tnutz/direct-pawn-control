@@ -19,7 +19,7 @@ Take direct control of your pawns. Possess your main pawn or a hired pawn and pl
 | **F7** | **Hold D-pad left / right** (half a second) | Select the previous / next character. An arrow shows over them and their name appears at the bottom of the screen. While you play a pawn the selection starts on the Arisen |
 | **F6** | **L1 + left stick click** | Take control of the selection (a pawn, or back to the Arisen). On the controller, while you already play a pawn: go on to the next character in the party (each pawn in turn, then the Arisen), or to the one you just picked with the D-pad while its arrow is still showing. Keep L1 held and click L3 again for the one after |
 | | **Hold D-pad down** while playing a pawn | Back to the Arisen |
-| **F8** | | Warp the Arisen to the pawn you are playing |
+| **F8** | | Warp the Arisen to the pawn you are playing. In split screen with the Arisen played by player 2: warp you to him |
 | **Ctrl+F6** | | Start / stop couch co-op from the keyboard. Player 1 keeps what he was playing on: keyboard and mouse, or his controller if he was on one. The first other controller anyone touches afterwards is player 2's, and L3 + R3 on another controller adds players 3 and 4 |
 | | **Hold L3 + R3** (both stick clicks) on another controller, half a second | Join couch co-op as the next player. Held 3 s: leave (player 1 holding it on their controller ends co-op) |
 | **Numpad 1-6** | | The selected character uses skill slot 1-6 (the Arisen by default while you play a pawn; never the one you are playing) |
@@ -42,7 +42,7 @@ Every key can be changed or cleared (Clear button) in the settings under Control
 - **Bows on a shared screen:** an Archer or Magick Archer holding aim shoots where his body faces (free aim, as in the game), never snapping to a target or the camera; the left stick turns him while he aims, the shot on release and skills fired from aim go where he points, and his dot fades while he aims. Solo play and split screen keep the game's own aiming.
 - **Casters on a shared screen** aim at their own target, not along the shared camera, and the camera doesn't zoom or swing when someone casts.
 - **Body parts:** hold R3 and push the right stick toward the part you want (keep holding to step on through several parts). The target stays on that monster while you pick, and your right stick doesn't turn the camera until it's back near the centre. On keyboard and mouse: tap Alt to keep a target (or let it go), the mouse wheel switches enemies; hold Alt and roll the wheel, or hold Alt and move the mouse, to pick parts (the camera holds still while Alt is held).
-- **Split screen (experimental, off by default):** every player gets their own view: two side by side or top and bottom, three across or in a grid, four in a grid or across. Turn it on with **Split screen (early)** in the co-op camera row at the top of the settings; its own options are under REFramework menu > Script Generated UI > DPC Split Screen. Each player's right stick turns their own camera, each can pick their own Camera Distance preset (Monster Hunter, Wide Combat and the rest), and the sound can come from between the players or from player 1. Player 1 keeps the game's own HUD, fitted to his view; the other players get their cards in their own view. Menus, talks and cutscenes go back to one view. See "Known limits" for what isn't finished.
+- **Split screen (experimental, off by default):** every player gets their own view: two side by side or top and bottom, three across or in a grid, four in a grid or across. Turn it on with **Split screen (early)** in the co-op camera row at the top of the settings; its own options are under REFramework menu > Script Generated UI > DPC Split Screen. Each player's right stick turns their own camera, each can pick their own Camera Distance preset (Monster Hunter, Wide Combat and the rest), and the sound comes from between the players (far apart: from the one who is fighting or casting) or from player 1. Bows and spells use the game's aim camera in each player's view, and cameras stop at walls and the ground. Player 1 keeps the game's own HUD, fitted to his view; the other players get their cards, crosshair and enemy health bars in their own view. Frame generation is turned off by itself while co-op is on. Menus, talks and cutscenes go back to one view. See "Known limits" for what isn't finished.
 - **Camera:** every player's right stick turns it (a slow push; a quick flick switches target), whoever plays whom. Ticks per player under Couch co-op. With Camera Distance installed the camera keeps everyone in view, climbs and cranes up against walls, and drops back to the normal camera in the Rift.
 - Two PlayStation controllers, PlayStation and Xbox controllers mixed, all work. Turn **Steam Input off** for Dragon's Dogma 2, or Steam merges the controllers into one and players can't be told apart.
 - Player 2's controller rumbles (on by default).
@@ -58,6 +58,7 @@ Every key can be changed or cleared (Clear button) in the settings under Control
 - A played pawn pays stamina for sprinting like the Arisen (free in town), and a sprinting jump is his long flying leap.
 - Your pawn reads its own attack and skill state the way the Arisen does, so the game's own cancels, combos and input windows work for every vocation, including vocations added by other mods. Its lock-on is measured from the pawn, not from the Arisen, so attacks and skills like Blink Strike go for the enemy in front of you.
 - Controller rumble comes from the character you play (the game only rumbles for the Arisen).
+- Moves the game keeps for the Arisen work for a played pawn: free spell aim with the camera, picking a standing enemy up (other pawns pin them down), aimed bow skills, the Thief's just-dodge slow motion, and Hindsight Slash by your own timing.
 - With player 1 on keyboard and mouse, the game's button prompts stay keyboard prompts when other players use controllers (they may flicker while a controller turns the camera).
 - Remapped controls are fine. The mod reads the game's own controller and keyboard settings instead of assuming the defaults. If one of the mod's own keys (F6, F7, F8, the number pad) is also bound to something in the game, the settings window says so.
 - In co-op, player 2's buttons follow the controller layout set in the game's options, remapped or not: every action sits where the game shows it.
@@ -76,7 +77,7 @@ These are under "Playing as the player" in the settings, each with its own switc
 
 ## What your pawn can do while you play it
 - Loot corpses (monsters and enemies, bandits and other hostile people included), open chests, gather and pick things up: press interact when the mod's prompt shows over the object (in your player colour, with your button). Items go to the pawn's inventory, or to the Arisen's if you tick "what the pawn picks up goes into the Arisen's bag" under Features.
-- Revive a dead person with a Wakestone: the prompt says "Revive ... (Wakestone, by the Arisen)". Press once, then again to confirm: the Arisen comes over and does the game's own revive. Only out of battle, only for player 1, and only with a Wakestone (or Forgery) in the bag.
+- Revive a dead person with a Wakestone: the prompt says "Revive ... (Wakestone, by the Arisen)". Press once, then again to confirm: the Arisen comes over and does the game's own revive. In battle he runs over instead of being brought; if he cannot get through, he is brought over after a few seconds. Only for player 1, and only with a Wakestone (or Forgery) in the bag.
 - The Arisen's own loot / talk / examine prompts are hidden while you play a pawn, so his button can't do something behind your back.
 - Wake a sleeping companion, and revive a downed pawn by holding interact (a ring fills, as for the Arisen).
 - An Archer pawn gets the bow aim camera and reticle while you hold aim, turns with the camera and shoots at the reticle. On a controller, the aim button + a skill button fires the aimed form of that skill. Skills used from the hip fire as they do for the Arisen. Shots from the hip home in on what you look at, like the Arisen's; the Arisen keeps a lock-on of his own while he fights by himself.
@@ -87,12 +88,12 @@ He fights on his own, follows you outside of battle, and cannot die while you ar
 
 | Arisen vocation | What he does |
 |---|---|
-| Archer | Keeps his distance, shoots, uses his skills, holds fire when a wall is in the way |
-| Fighter, Warrior, Thief, Mystic Spearhand | Closes in, attacks in chains, uses his skills. No guarding or dodging yet |
+| Archer | Keeps his distance, shoots, aims his bow skills, holds fire when a wall is in the way |
+| Fighter, Warrior, Thief, Mystic Spearhand | Closes in, attacks in chains, uses his skills. A Fighter guards, a Thief dodges, the others step out of attacks |
 | Mage | Buffs first, heals whoever is hurt (the pawn you play first), attack spells with magick bolts in between |
 | Sorcerer | Attack spells in turn, Quickspell while incanting, magick bolts in between |
 | Trickster | Keeps the simulacrum out, throws and swings the censer, uses his skills |
-| Magick Archer | Shoots and uses his skills without aiming; switches Conversion mode by the number of enemies. Remedy Arrow: he fires it at a downed pawn and the mod completes the revive (an assisted option, on by default) |
+| Magick Archer | Shoots, aims his skills at his own target; switches Conversion mode by the number of enemies. Remedy Arrow: he fires it at a downed pawn and the mod completes the revive (an assisted option, on by default) |
 | Warfarer | Fights by the rules of the weapon he is holding and swaps weapons with Rearmament every 20 seconds (option and slider in the menu; Rearmament must be in a skill slot) |
 
 Wait and To Me orders tell him to stay or follow again. A caster Arisen answers Help by coming to heal you.
@@ -100,14 +101,14 @@ Wait and To Me orders tell him to stay or follow again. A caster Arisen answers 
 ## Known limits
 - Talking to people, vocation guilds and other menus belong to the Arisen; F8 brings him to your pawn, then switch back. A Wakestone revive from your pawn is done by the Arisen (he is brought over), without the game's "use a Wakestone?" menu: the second press is the confirmation.
 - Looting, gathering, chests, waking and reviving by your pawn happen without the usual animation.
-- The Arisen does not aim. A Magick Archer or Archer Arisen shoots at what he has locked on to. The Arisen's melee vocations do not guard or dodge.
+- The Arisen aims his bow skills at his own target, and guards or dodges as often as your main pawn's personality would.
 - The bow aim camera and reticle are for Archer pawns in normal possession; on a shared co-op screen bow users free-aim where they face instead. Aimed skills for a bow pawn are on the controller only.
 - Quick skills (Numpad 1-6) cover the six pawn vocations; attack skills need an enemy in view or near the pawn.
 - Possessing a pawn far away from the Arisen for a long time is not recommended.
 - A pawn that is leaning, sitting or bathing (the hot spring) stands up first when you take it over; in the hot spring the Arisen's own "Stand Up" prompt follows the game's controller.
 - While you play a pawn, the button guide does not show "Dash" on its button. Dashing works as usual; only the label is missing.
 - **Dullahan / Skill and Vocation Creator:** while you play a pawn, the mod pauses Dullahan's Rearmament option (it cancelled the pawn's skills) and turns it back on when you return to the Arisen. Brand-new skills added by Skill Creator mods only work on the Arisen, so a pawn can't use them, AI or played.
-- **Split screen is an early release.** Enemy health bars show only in player 1's view and are not placed right there; players 3 and 4 can look brighter than players 1 and 2; shadows can pop in and out at the edge of a view; target markers are off in split screen by default; photo mode goes back to one view. If something looks wrong, switch the co-op camera row back to a shared view.
+- **Split screen is an early release.** Shadows can pop in and out at the edge of a view; target markers are off in split screen by default; photo mode goes back to one view. If something looks wrong, switch the co-op camera row back to a shared view.
 - **Thief** pawns had crashes in early versions; none since. If you do get crashes while playing a Thief pawn, the advanced options have a switch that puts Thief pawns on simpler fallback controls.
 
 ## For mod authors

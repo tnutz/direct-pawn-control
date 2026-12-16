@@ -357,6 +357,135 @@ end
 --   {"id":"..","cmd":"set","key":"arisen_brain_skills","value":false,"save":false}
 -- Each new id runs once; the result goes to data/DPC_cmd_ack.json.
 local cmd_state = { last_id = nil, next_t = 0 }
+-- 0.9.180-dev19 (developer): test guard and state report, so a scripted test can tell a good run from a spoiled one.
+-- Spoilers seen on 2026-12-11: a visiting
+-- pawn started a hire talk (one view, the test ran without split), the pause menu was open (robot presses did nothing),
+-- the played pawn was killed (possession dropped), a "still" griffin flew 700 m off.
+-- {"cmd":"guard","on":true}: while on, talk requests are refused (TalkEventManager.addPlayRequest / preRequest return
+-- false; one that starts anyway is ended with TalkEventManager.requestStopAll), the Arisen and party pawns cannot die (Hit.IsNoDie, set back when off), and every frame that breaks a
+-- condition of the test (talk, pause, split off when it was on, possession lost, a player down) is counted in
+-- R.tg.breaks by reason. {"cmd":"state"}: the ack carries R.tb_state() (see below). Off by default; dev only.
+R.tg = { on = false, refused = 0, breaks = {}, nodie = {} }
+local function tg_hooks()
+    if R.tg.hooked then return end
+    R.tg.hooked = true
+    for _, mn in ipairs({ "addPlayRequest", "preRequest", "requestPlay" }) do
+        local td = sdk.find_type_definition("app.TalkEventManager")
+        for _, m in ipairs(td and td:get_methods() or {}) do
+            if m:get_name() == mn then
+                pcall(sdk.hook, m, function()
+                    if R.tg.on then
+                        R.tg.refused = R.tg.refused + 1
+                        R.tg.last_refused = mn
+                        R.tg.skipped = true
+                        return sdk.PreHookResult.SKIP_ORIGINAL
+                    end
+                end, function(r)
+                    if R.tg.skipped then R.tg.skipped = false; return sdk.to_ptr(0) end -- false: not played
+                    return r
+                end)
+            end
+        end
+    end
+end
+local function tg_chars()
+    local out = {}
+    pcall(function() local a = R.real_player and R.real_player(); if a then out[#out + 1] = a end end)
+    for _, p in ipairs(get_party()) do out[#out + 1] = p.chara end
+    return out
+end
+local function tg_nodie(on)
+    for _, ch in ipairs(tg_chars()) do
+        pcall(function()
+            local hit = ch:call("get_Hit")
+            if not hit then return end
+            local k = ch:get_address()
+            if on then
+                if R.tg.nodie[k] == nil then R.tg.nodie[k] = hit:call("get_IsNoDie") == true end
+                hit:call("set_IsNoDie", true)
+            elseif R.tg.nodie[k] ~= nil then
+                hit:call("set_IsNoDie", R.tg.nodie[k])
+            end
+        end)
+    end
+    if not on then R.tg.nodie = {} end
+end
+R.tb_state = function()
+    local st = { t = os.clock(), dpc_active = state.active == true, coop = coop.active == true }
+    pcall(function() st.pause = sdk.get_managed_singleton("app.PauseManager"):get_field("CurrentPauseTypes") end)
+    pcall(function() st.talking = sdk.get_managed_singleton("app.TalkEventManager"):call("isTalkingAny(System.Boolean)", false) == true end)
+    pcall(function()
+        local cur = sdk.get_managed_singleton("app.CameraManager"):get_field("_MainCameraControllers"):get_element(0):get_field("_CurrentCameraController")
+        st.camera = cur and cur:get_type_definition():get_name()
+    end)
+    pcall(function() st.save_off = sdk.get_managed_singleton("app.MainFlowManager"):call("get_IsSaveDisableByPlayer") == true end)
+    local SS = rawget(_G, "DPC_SplitScreen")
+    st.split = SS and SS.active == true or false
+    st.split_why = SS and SS.resync_why and tostring(SS.resync_why) or nil
+    st.players = {}
+    for pn, ch in pairs(R.players()) do
+        pcall(function()
+            local p = ch:call("get_Transform"):call("get_Position")
+            local hp = ch:call("get_Hit"):call("get_Hp")
+            local _, n1 = R.node_names(ch)
+            st.players[#st.players + 1] = { pn = pn, name = ch:call("get_GameObject"):call("get_Name"), hp = hp,
+                pos = { p.x, p.y, p.z }, node = n1 }
+        end)
+    end
+    table.sort(st.players, function(a, b) return a.pn < b.pn end)
+    local a, b = st.players[1], st.players[2]
+    if a and b then st.p12 = math.sqrt((a.pos[1] - b.pos[1]) ^ 2 + (a.pos[3] - b.pos[3]) ^ 2) end
+    st.robot = robot.pad ~= nil or robot.arisen ~= nil
+    st.guard = { on = R.tg.on, refused = R.tg.refused, stopped = R.tg.stopped or 0, breaks = R.tg.breaks, frames = R.tg.frames or 0 }
+    st.enemies = {}
+    for _, u in ipairs(spawner.units or {}) do
+        pcall(function()
+            local p = u.chara:call("get_Transform"):call("get_Position")
+            st.enemies[#st.enemies + 1] = { name = u.chara:call("get_GameObject"):call("get_Name"), pos = { p.x, p.y, p.z },
+                hp = u.chara:call("get_Hit"):call("get_Hp") }
+        end)
+    end
+    return st
+end
+local function tg_frame()
+    local g = R.tg
+    if not g.on then return end
+    g.frames = (g.frames or 0) + 1
+    local function brk(why) g.breaks[why] = (g.breaks[why] or 0) + 1 end
+    pcall(function()
+        local tm = sdk.get_managed_singleton("app.TalkEventManager")
+        if tm:call("isTalkingAny(System.Boolean)", false) then
+            brk("talk")
+            -- one got past the refusals (a visiting pawn's greeting did, 2026-12-11): the game's own stop ends it
+            if os.clock() >= (g.stop_t or 0) then g.stop_t = os.clock() + 0.5; g.stopped = (g.stopped or 0) + 1; tm:call("requestStopAll") end
+        end
+    end)
+    pcall(function() if (sdk.get_managed_singleton("app.PauseManager"):get_field("CurrentPauseTypes") or 0) ~= 0 then brk("pause") end end)
+    local SS = rawget(_G, "DPC_SplitScreen")
+    if g.want_split and not (SS and SS.active) then brk("split off") end
+    if g.want_dpc and not state.active then brk("possession lost") end
+    if os.clock() >= (g.nodie_t or 0) then g.nodie_t = os.clock() + 1.0; tg_nodie(true) end
+end
+re.on_frame(function() if R.tg.on then pcall(tg_frame) end end)
+R.tg_set = function(d)
+    tg_hooks()
+    local SS = rawget(_G, "DPC_SplitScreen")
+    if d.on then
+        R.tg.on, R.tg.breaks, R.tg.frames, R.tg.refused = true, {}, 0, 0
+        R.tg.want_split = d.split == true or (d.split == nil and SS ~= nil and SS.active == true)
+        R.tg.want_dpc = d.dpc == true or (d.dpc == nil and state.active == true)
+        tg_nodie(true)
+        return "guard on (split " .. tostring(R.tg.want_split) .. ", possession " .. tostring(R.tg.want_dpc) .. ")"
+    elseif d.reset then
+        R.tg.breaks, R.tg.frames = {}, 0
+        return "guard counters reset"
+    else
+        R.tg.on = false
+        tg_nodie(false)
+        return "guard off"
+    end
+end
+
 local function poll_cmd_file()
     if not (R.dev and cfg.cmd_file) then return end
     local now = os.clock()
@@ -453,6 +582,11 @@ local function poll_cmd_file()
         local okh = pcall(party_heal)
         if not okh then res = res .. ", heal failed" end
         R.scene_t = os.clock()
+    elseif d.cmd == "guard" and R.dev then
+        local ok, r = pcall(R.tg_set, d)
+        res = ok and r or ("guard error: " .. tostring(r))
+    elseif d.cmd == "state" then
+        res = "ok"
     elseif d.cmd == "mark" then
         test_mark(d.label)
     elseif d.cmd == "robot" then
@@ -490,9 +624,10 @@ local function poll_cmd_file()
             -- 0.9.177-dev6: with native controls the played pawn's buttons come from the game's input flags, not the
             -- pad DPC reads, so robot buttons never reached it (fix-regress-bench-1: every press did nothing). The
             -- robot's actions also go in as game flags (SkillN with the skill shift, as a real press carries).
-            local fl = 0
+            -- dev69: not in co-op while the main played pawn is player 1's (recorded: both fighters did player 2's skill)
+            local fl, p1s = 0, R.in_coop() and R.p1_on_pawn()
             for _, a in ipairs(type(d.actions) == "table" and d.actions or {}) do
-                local f = S.ACTION_FLAGS[a]
+                local f = not p1s and S.ACTION_FLAGS[a]
                 if f then
                     fl = fl | f
                     if tostring(a):match("^Skill%d$") and not d.noshift then fl = fl | (S.ACTION_FLAGS.Shift1 or 0) | (S.ACTION_FLAGS.Shift2 or 0) end
@@ -549,7 +684,8 @@ local function poll_cmd_file()
     end
     log_msg("cmd file: " .. tostring(d.cmd) .. " -> " .. res)
     pcall(json.dump_file, "DPC_cmd_ack.json", { id = d.id, cmd = d.cmd, result = res, t = now, active = state.active, brain = brain.mode,
-        test_enemies_alive = spawner.alive, test_enemies_spawned = spawner.spawned })
+        test_enemies_alive = spawner.alive, test_enemies_spawned = spawner.spawned,
+        state = (d.cmd == "state" or d.cmd == "guard") and select(2, pcall(R.tb_state)) or nil })
 end
 
 local function guarded_tick(tag, fn, ...)

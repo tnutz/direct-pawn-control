@@ -2,6 +2,9 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 2.9.22 (2026-12-14): split screen reads player 1's own camera
+- 2.9.22 (2026-12-12): no exception each frame when player 2's pawn is lost
+- 2.9.22-dev1 (2026-12-10): the co-op bow zoom limit is off in split screen
 - 2.9.21-dev11 (2026-12-06): "pinned hard" judged against the distance asked
 - 2.9.21-dev10 (2026-12-06): the aim point gets out of trouble fast
 - 2.9.21-dev9 (2026-12-06): out of a buried aim point in 0.2 s (camera lab)

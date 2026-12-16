@@ -1,0 +1,14 @@
+{
+ "id": "split-bow-crash",
+ "title": "split screen bow crash bisect (Claude drives split_bow_crash_lab.lua through the agent bridge)",
+ "plans": ["bench_plans/split-next-hold.json"],
+ "slot": 0,
+ "autoload": "keys",
+ "keys": [{"wait": 10}, {"key": "ENTER"}, {"wait": 4}, {"key": "ENTER"}, {"wait": 3}, {"key": "SPACE"}],
+ "use_running_game": false,
+ "max_crashes": 1,
+ "retry_after_crash": false,
+ "save_block": "flag",
+ "quit_at_end": true,
+ "plan_timeout_s": 1800
+}

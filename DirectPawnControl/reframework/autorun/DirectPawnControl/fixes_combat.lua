@@ -124,9 +124,9 @@ R.jump_to = function(want, label)
     if cfg.coop_any and R.cp and R.cp.on then
         local c = R.cp
         if want == c.char[1] then return false end
-        if want == c.char[2] then note(tostring(label) .. " is player 2's"); return false end
+        if want == c.char[2] then note(tostring(label) .. " is player " .. R.person(2) .. "'s"); return false end
         if type(want) == "number" and R.held_by and R.held_by(want) and R.held_by(want) >= 3 then
-            note(tostring(label) .. " is player " .. R.held_by(want) .. "'s"); return false
+            note(tostring(label) .. " is player " .. R.person(R.held_by(want)) .. "'s"); return false
         end
         if not R.cp_quiet_ok() then return false end
         return R.cp_apply({ [1] = want, [2] = c.char[2] }, "player 1's key") ~= false
@@ -378,11 +378,11 @@ R.arrow_tick = function()
     end
     -- v0.9.160: the four counters are what the skill list prints in front of a special-arrow skill ("00 Incendiary
     -- Shot"). They count the Arisen's arrows, so a played Archer pawn carrying five of each read 00 (screenshots).
-    -- While a pawn is played (not co-op, where the HUD is the Arisen's) they are set to the played pawn's own
+    -- While player 1 plays a pawn (dev54: in co-op too, the HUD is theirs) they are set to the played pawn's own
     -- counts twice a second, and to the Arisen's again on release. With the experimental no-bag cheat on, a count
     -- of 0 is shown as 1. Display only: the game's own check for the skill does not read these (0.9.156).
     local A = R.arrows
-    local on = cfg.pawn_arrow_counts and state.active and not coop.active and state.pawn_chara ~= nil
+    local on = cfg.pawn_arrow_counts and R.p1_on_pawn()
     if not on and not A.shown then return end
     local now = os.clock()
     if on and now < (A.next or 0) then return end
@@ -477,7 +477,7 @@ R.down = { t0 = {} }
 R.down_list = function()
     local out = {}
     if not (cfg.down_alert ~= false and (state.active or coop.active)) then R.down.t0 = {}; return out end
-    local me = state.pawn_chara or state.arisen_chara
+    local me = R.p1_on_pawn() and state.pawn_chara or state.arisen_chara -- dev54: player 1's character (it was player 2's pawn, seen from player 1's camera)
     local mx, _, mz = brain_pos(me)
     local yaw = R.cam_yaw and R.cam_yaw() or nil
     local now = os.clock()
@@ -640,7 +640,7 @@ R.next_pawn_only = function(party)
     for _, e in ipairs(party) do
         local held = false
         if R.np then for _, sl in pairs(R.np.slots) do if sl.active and sl.idx == e.idx then held = true end end end
-        if not held then free[#free + 1] = e end
+        if not held and R.cr_ok(e.chara) then free[#free + 1] = e end -- dev60: nor anyone who is down
     end
     party = free
     local nxt
@@ -702,13 +702,26 @@ R.hint_tick = function()
     if not cfg.hint_controls then return end
     local party = get_party()
     if #party == 0 then return end
-    if coop.active then -- v0.9.153: player 2's one control
+    R.hint_seat = coop.active and R.main_seat() or 1
+    if coop.active then -- v0.9.153: the pawn player's one control (player 2's, or with player 2 on the Arisen player 1's: dev54)
         local nxt = cfg.coop_p2_switch and cfg.pad_l1_l3_possess and state.active and R.next_pawn_only(party) or nil
         local take = nxt and R.combo_name(R.take_mask())
-        if take then R.hint = "Player 2   " .. take .. ":  Control " .. tostring(nxt.name) end
+        if nxt and R.hint_seat == 1 and R.p1_kb_now() then take = cfg.keys.toggle_possess ~= 0 and R.key_label("toggle_possess") or nil end -- dev68
+        local own = R.views_now and R.view_of and R.view_of(R.views_now(), R.hint_seat) -- dev31: in his own view it needs no "Player 2"
+        if take then R.hint = own and (take .. " : Control " .. tostring(nxt.name)) or ("Player " .. R.person(R.hint_seat) .. "   " .. take .. ":  Control " .. tostring(nxt.name)) end
         return
     end
     local pad = (R.last_dev or (S.pad_device_ok and "pad" or "kbm")) == "pad"
+    -- dev68: player 1's own device, as the words of somebody who is down. last_dev is any controller's, so player 2's before a change
+    if R.cp and R.cp.on then pad = not R.p1_kb_now() end
+    if cfg.coop_any and R.cp and R.cp.on then -- dev54: co-op with player 1 on a pawn: who the button really takes (never somebody else's character)
+        local key = pad and (cfg.pad_l1_l3_possess and R.combo_name(R.take_mask()) or nil) or (cfg.keys.toggle_possess ~= 0 and R.key_label("toggle_possess") or nil)
+        local to = R.cp_peek(1)
+        local name = to == "arisen" and "Arisen" or nil
+        for _, e in ipairs(party) do if e.idx == to then name = tostring(e.name) end end
+        if key and name then R.hint = key .. ":  Control " .. name end
+        return
+    end
     local parts = {}
     local take = pad and (cfg.pad_l1_l3_possess and R.combo_name(R.take_mask()) or nil) or (cfg.keys.toggle_possess ~= 0 and R.key_label("toggle_possess") or nil)
     if state.active then
@@ -746,7 +759,9 @@ R.dpad_dir = function(b)
     if n ~= 1 then return nil end
     -- v0.9.98: the mod owns left and right always, down only while a pawn is played (so the game's own hold on
     -- To Me = High Five still works as the Arisen), and never up (Go / hold = Explore stay the game's)
-    if dir == "up" or (dir == "down" and not state.active) then return nil end
+    -- 0.9.180-dev30: up as well while a pawn is played (hold = Explore, which the game only does for the Arisen)
+    if dir == "up" and not (state.active and not coop.active and cfg.order_holds ~= false) then return nil end
+    if dir == "down" and not state.active then return nil end
     return dir
 end
 -- v0.9.97 a hold must not give the pawn order, a tap must. The game turns the D-pad into an order in
@@ -757,6 +772,23 @@ end
 -- v0.9.110 the Magick Archer's lock-on ring (GuiManager.MagicBowReticle, app.ui020804) is drawn for the Arisen's
 -- skills even while a pawn is played (reported: the ring popped up when the Arisen fired a skill). After its update, switch its drawing off while a pawn is played
 -- (not co-op: there player 1 is the Arisen and needs it).
+-- 0.9.180-dev69 (seen in split screen, both players on pawns: the AI Arisen's bow crosshair stood in player 1's view while they used an
+-- aimed skill): app.Player.drawReticle asks for the Arisen's bow and spear crosshair and the Magick Archer's rings, always in the main
+-- view. While a pawn is played and nobody plays the Arisen, nobody looks along them: not asked for. It runs on after the aim button is
+-- let go (until the bow comes down), so a check of the button is not enough. A played pawn's own crosshair is asked for by R.aim_reticle.
+R.arx = { skipped = 0 }
+do
+    local td = sdk.find_type_definition("app.Player")
+    local m = td and td:get_method("drawReticle")
+    if m then
+        pcall(sdk.hook, m, function()
+            if state.active and not R.ar_is_played() then
+                R.arx.skipped = R.arx.skipped + 1
+                return sdk.PreHookResult.SKIP_ORIGINAL
+            end
+        end, function(rv) return rv end)
+    end
+end
 -- dev29 player 1's HUD in co-op (card_p1_mode). 3: player 1 gets the same card as everyone, and the game's skill
 -- palette (app.ui010201, after lateUpdate) and health / stamina gauge (app.ui020901, after update) are switched off
 -- (GameObject DrawSelf, as the Magick Archer ring below); back on as soon as that is not wanted.
@@ -1024,3 +1056,56 @@ R.boon_hook_one = function(tname, mname, is_boon)
 end
 for _, t in ipairs(R.boon_targets) do pcall(R.boon_hook_one, t[1], t[2], t[3]) end
 re.on_pre_application_entry("UpdateBehavior", function() pcall(R.npl_tick) end)
+
+-- 0.9.180-dev2: a played pawn's grab is a grab, not always a pin-down (a known issue in all modes until now). Decompile (4.1.0.0): HumanCatchProcessor.processHoldDown
+-- (0x5c2a4d0) turns a catch of a target standing on the ground (TempStatus Ground, ValidCaughtTypes 0x10) into a pin-down when isOwnerEnableHoldDown (0x5c2a660, its only caller)
+-- says so, and that answers true at once for any catcher that is not Character.isKindOf(1) (ContextHolder.CharacterKind
+-- bit Arisen). For the Arisen it is true only when he is off the ground (TempStatus Ground clear), when the target is a
+-- kind out of stamina, a quest flag, a Thief special, or during one action (hash 0x1d3a598d); else the catch is a
+-- grab. So every AI pawn, played or not, pins down. Fix: for the length of that one call, a played pawn's
+-- CharacterKind gets the Arisen bit too (its Pawn bit stays), so the game runs its player rules; put back in the
+-- post-hook. Nothing else runs inside that function but its own checks. Switch: pawn_grab_as_player. Counts in R.grab.
+
+R.grab = { calls = 0, played = 0, restored = 0, installed = false }
+R.grab_played = function(addr)
+    local okp, pl = pcall(R.players)
+    if not okp or not pl then return false end
+    local ar = R.real_player and R.real_player()
+    local ara = ar and ar:get_address()
+    for _, ch in pairs(pl) do
+        local okc, ca = pcall(ch.get_address, ch)
+        if okc and ca == addr and ca ~= ara then return true end
+    end
+    return false
+end
+do
+    local okm, m = pcall(function() return sdk.find_type_definition("app.HumanCatchProcessor"):get_method("isOwnerEnableHoldDown(app.Character)") end)
+    if okm and m then
+        R.grab.installed = pcall(sdk.hook, m, function(args)
+            R.grab.calls = R.grab.calls + 1
+            if cfg.pawn_grab_as_player == false or not state.active then return end
+            local ok, err = pcall(function()
+                local proc = sdk.to_managed_object(args[2])
+                local ch = proc and proc:get_field("Chara")
+                if not ch or not R.grab_played(ch:get_address()) then return end
+                local ctx = ch:get_field("<Context>k__BackingField")
+                local kind = ctx and ctx:get_field("CharacterKind")
+                if type(kind) ~= "number" or (kind & 1) == 1 then return end
+                ctx:set_field("CharacterKind", kind | 1)
+                local st = thread.get_hook_storage()
+                st.dpc_grab_ctx, st.dpc_grab_kind = ctx, kind
+                R.grab.played = R.grab.played + 1
+            end)
+            if not ok then R.grab.err = tostring(err) end
+        end, function(retval)
+            local st = thread.get_hook_storage()
+            if st and st.dpc_grab_ctx then
+                local ctx, kind = st.dpc_grab_ctx, st.dpc_grab_kind
+                st.dpc_grab_ctx, st.dpc_grab_kind = nil, nil
+                if pcall(ctx.set_field, ctx, "CharacterKind", kind) then R.grab.restored = R.grab.restored + 1 end
+                R.grab.last = (sdk.to_int64(retval) & 1) == 1 and "pin-down" or "grab"
+            end
+            return retval
+        end)
+    end
+end

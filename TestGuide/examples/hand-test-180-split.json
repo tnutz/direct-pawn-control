@@ -1,0 +1,155 @@
+{
+ "id": "hand-test-180-split",
+ "title": "Hand test 1 of 2: split screen, 2 then 3 players",
+ "intro": "About 15 min in a quiet open place outside town, split screen on. Test monsters appear at some steps and can't die. Something wrong? Press Home right then, it saves the last 30 seconds.",
+ "requires": {
+  "DirectPawnControl": "0.9.180",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_hand-test-180-split.json",
+  "show": [
+   "ver",
+   "who",
+   "orders"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local V=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(V and V.version)",
+   "who": "local S=require('DirectPawnControl/shared'); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off, '..(S.state.active and 'on a pawn' or 'on the Arisen') end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k..' players: P1 '..n(c.char[1])..', P2 '..n(c.char[2])..(c.ar2 and ', Arisen on another player' or '')",
+   "split": "local V=_G.DPC_SplitScreen; return V and V.active==true",
+   "orders": "local S=require('DirectPawnControl/shared'); local R=S.R; local l=R.dord_last; return tostring(R.dord_n or 0)..' orders, last '..(l and (tostring(l.who)..' '..l.name) or '-')",
+   "order_n": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.dord_n or 0"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/9 SETUP. Two players in split screen: player 1 on the Archer, player 2 on the Arisen (hold L1 + click L3 for the next character). Check 'who'. End: an ogre appears about 22 m ahead.",
+   "expect": [
+    {
+     "probe": "split",
+     "agg": "last",
+     "label": "split screen is on"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "2/9 BOWS. Player 1's Archer and player 2's Magick Archer: hold R1 and look around, shoot, then use skills while aiming. Does each body face its OWN view, and do shots go where that view points? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "3/9 SPELLS AND MELEE. Player 1 takes the Mage: chant, aim and cast. Then the Fighter: light, heavy, skills. Do spells and hits go at what player 1 looks at? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "4/9 PLAYER 1'S BUTTON GUIDE (two players). Player 1: press a key, then a controller button, back and forth a few times, also while holding the skill button. Do the lines stay in their corner without overlapping? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "5/9 PLAYER 3 JOINS (hold L3 + R3 on the third controller) and takes the Mage. No third controller? Press End through steps 5 to 8. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "6/9 PLAYER 3 CASTS. Chant a spell, and push the left stick sideways during the chant and while casting. The Mage should keep facing player 3's view and strafe, not turn to the stick. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "7/9 PLAYER 3 AIMS. Player 2 moves off the Arisen, player 3 takes him. Hold R1, look around, shoot. Does he face and shoot where player 3's view points? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "8/9 PLAYER 3'S ORDERS, still on the Arisen. Next to a pawn, hold D-pad down: high five. Then tap D-pad up (Go), down (To me), left (Help) and right (Wait). Do the pawns react each time? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "order_n",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "orders were counted"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "9/9 DONE. The monsters are gone. Tell Claude the step numbers that looked wrong, then End. Next: hand test 2, one player.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ]
+  }
+ ]
+}

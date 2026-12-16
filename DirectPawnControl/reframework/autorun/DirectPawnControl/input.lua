@@ -172,8 +172,88 @@ R.join_target = function()
             end
         end
     end
-    if state.active then return "arisen" end
+    if state.active then
+        -- dev38 new co-op players get the Arisen or the next one free
+        if state.arisen_chara and R.cr_ok and not R.cr_ok(state.arisen_chara) then
+            local nx = R.np_free_pawn and R.np_free_pawn(state.pawn_idx, nil)
+            if nx ~= nil and nx ~= state.pawn_idx then return nx end
+        end
+        return "arisen"
+    end
     return nil
+end
+-- player 1 (controller oa, or the keyboard) keeps the pawn he plays; player 2 (controller a) gets tg. dev52's join, on its own
+-- since dev38 so that a start from the keyboard or the menu goes the same way.
+R.join_keep = function(oa, a, tg, how)
+    local t, now = R.tp, os.clock()
+    local X = state.pawn_idx
+    R.jw = nil
+    R.tp_reset()
+    t.p1, t.p2, t.restored, t.wait_release = oa, a, true, true
+    pcall(json.dump_file, "DPC_two_pads.json", { p1 = oa, p2 = a })
+    R.cp.on = false
+    local okb = pcall(R.cp_begin)
+    local oka, applied = pcall(R.cp_apply, { [1] = X, [2] = tg }, "player 2 joined")
+    if not (okb and oka and applied) then
+        pcall(R.cp_end, "could not set up")
+        R.tp_reset()
+        R.note = { text = "Co-op: could not give player 2 " .. tostring(tg), t_end = now + 4.0 }
+        return false
+    end
+    coop_event(string.format("two controllers: player 2 joined with %s (%X) on %s, player 1 keeps %s", how, a, tostring(tg), tostring(X)))
+    return true
+end
+-- 0.9.180-dev38, a solo player on a pawn keeps it when co-op starts: Ctrl + F6 and the menu button let the pawn go and gave it to player 2. Now
+-- nothing changes for player 1 until player 2's controller is known (the same rules as R.tp_tick's), then R.join_keep.
+-- Returns false when it is not for this: not playing a pawn, or the ways of joining it needs are switched off.
+
+R.join_wait = function(key)
+    if not (state.active and cfg.coop_start_keep ~= false and cfg.coop_any and cfg.coop_pad_join) then return false end
+    local tg = R.join_target()
+    if tg == nil then return false end
+    R.jw = { t = os.clock(), tg = tg, key = key == true }
+    return true
+end
+R.join_wait_end = function(text)
+    R.jw = nil
+    R.tp.start_kb, R.tp.start_pad, R.tp.start_t = nil, nil, nil
+    if text then R.note = { text = text, t_end = os.clock() + 3.0 } end
+end
+R.join_wait_tick = function(devs, now)
+    local w, t = R.jw, R.tp
+    if not w then return end
+    if coop.active or (R.cp and R.cp.on) then R.jw = nil; return end
+    if state.active then w.off = nil else w.off = w.off or now end -- a change of pawn lets go for a moment
+    if w.off then
+        if now - w.off > 2.0 then R.join_wait_end("Co-op start cancelled") end
+        return
+    end
+    if now - w.t > 60.0 then R.join_wait_end("Co-op: nobody joined"); return end
+    if w.key and now - w.t > 0.3 then
+        local pad, pad_t, mine = nil, nil, nil
+        for _, d in ipairs(devs) do if t.start_pad and d:get_address() == t.start_pad then mine = d end end
+        if #devs == 1 and not mine then -- dev46: the one controller is player 2's, unless it was in use right before the key
+            local at = (t.act or {})[devs[1]:get_address()]
+            if not (at and at > w.t - 5.0 and at <= w.t) then pad = devs[1] end
+        elseif #devs >= 2 and cfg.coop_kb_next_pad ~= false then -- dev57: the first other controller used after the key
+            for _, d in ipairs(devs) do
+                local at = (t.act or {})[d:get_address()]
+                if d ~= mine and at and at > w.t + 0.25 and (not pad_t or at < pad_t) then pad, pad_t = d, at end
+            end
+        end
+        if pad then
+            cfg.coop_two_pads = true
+            save_cfg()
+            R.join_keep(mine and mine:get_address() or R.KB_ADDR, pad:get_address(), w.tg, "the key")
+            return
+        end
+    end
+    if not w.hint_t or now - w.hint_t > 5.0 then
+        w.hint_t = now
+        local any = w.key and cfg.coop_kb_next_pad ~= false
+        R.note = { text = string.format("Co-op: you keep %s. Player 2, %s on your controller", tostring(state.pawn_name),
+            any and "press a button" or "hold L3 + R3 (both stick clicks)"), t_end = now + 5.0 }
+    end
 end
 R.p1_pick = function(devs, joiner)
     local t = R.tp
@@ -221,6 +301,12 @@ end
 R.tp_on = function()
     local t = R.tp
     return coop.active and cfg.coop_two_pads and t.p1 ~= nil and t.p2 ~= nil and not t.wait_release
+end
+-- dev55: the same in any arrangement. R.tp_on asks coop.active, which is false with both on pawns, so there the other players' buttons were
+-- never taken out of player 1's side (hooks.lua): their D-pad gave a second order in his name
+R.tp_both = function()
+    local t = R.tp
+    return (coop.active or (R.cp_pawns ~= nil and R.cp_pawns())) and cfg.coop_two_pads and t.p1 ~= nil and t.p2 ~= nil and not t.wait_release or false
 end
 R.tp_p1 = function() return R.tp.p1v or { b = 0, lx = 0.0, ly = 0.0, rx = 0.0, ry = 0.0 } end
 R.tp_p2 = function() return R.tp.p2v or { b = 0, lx = 0.0, ly = 0.0, rx = 0.0, ry = 0.0 } end
@@ -436,7 +522,7 @@ R.tp_arisen_buttons = function(arg)
     elseif mode == 1 then out = v & ~(others & ~p1) end
     if out ~= v and mode == 1 then R.tp.masked = (R.tp.masked or 0) + 1 end
     -- joseau11: player 1's R3 is only the game's camera reset; with the aiming on it picks his target instead
-    if cfg.coop_aim and cfg.coop_aim_p1 then
+    if cfg.coop_aim and cfg.coop_aim_p1 and not R.own_view_aim() then -- dev55: in split screen it is the camera reset, as alone
         local r3 = (coop_pad_values().RStickPush) or 0x2000
         out = out & ~r3
     end
@@ -617,7 +703,7 @@ R.p1_menu_want = function(devs, now)
             if now - (t.menu_p2_t or -10) > 3.0 then t.menu_p2_n = 0 end
             t.menu_p2_n, t.menu_p2_t = (t.menu_p2_n or 0) + 1, now
             if t.menu_p2_n >= 2 then
-                local who = (t.menu_owner == "p1") and "Player 1" or "Player 2"
+                local who = (t.menu_owner == "p1") and "Player 1" or ("Player " .. R.person(2))
                 R.note = { text = who .. " controls this menu", t_end = now + 3.0, menu = true }
                 t.menu_p2_n = 0
             end
@@ -711,6 +797,11 @@ R.tp_join_tick = function()
     pcall(R.pad_mode_tick, any_pad, now)
     local okpa, epa = pcall(R.pad_active_tick, devs, now)
     if not okpa then t.pa_err = tostring(epa) end
+    if R.jw then -- dev38
+        local okw, ew = pcall(R.join_wait_tick, devs, now)
+        if not okw then t.jw_err = tostring(ew); R.join_wait_end("Co-op could not start") end
+        if coop.active or (R.cp and R.cp.on) then return end
+    end
     if #devs < 1 then return end -- dev46: one controller is enough (player 1 on the keyboard)
     local pv = coop_pad_values()
     local combo = (pv.LStickPush or 0x1000) | (pv.RStickPush or 0x2000)
@@ -723,7 +814,10 @@ R.tp_join_tick = function()
             -- 0.9.172: a third (fourth, ...) controller holding L3 + R3 joins as the next player
             if cfg.coop_any and R.cp and R.cp.on and R.np and t.p1 and t.p2 and a ~= t.p1 and a ~= t.p2
                and not R.np_claimed(a) and not t.keep then
-                if (v.b & combo) == combo then
+                if t.left_dev == a then -- dev51: they just left with this hold: let go first, then it can join again
+                    if (v.b & combo) == 0 then t.left_dev = nil end
+                    t.jhold[a] = nil
+                elseif (v.b & combo) == combo then
                     t.jhold[a] = t.jhold[a] or now
                     if now - t.jhold[a] >= (cfg.coop_join_hold_s or 0.6) then -- dev50: was 1.5 s
                         t.jhold[a] = nil
@@ -738,6 +832,8 @@ R.tp_join_tick = function()
                 t.jhold[a] = t.jhold[a] or now
                 if now - t.jhold[a] >= 3.0 then
                     t.jhold[a] = nil
+                    local ar_side = R.cp and R.cp.on and R.cp.mode ~= "pawns" and R.cp.arisen_side == 2 -- t.p1 is seat 2's then
+                    if (a == t.p1) == (ar_side == true) and R.seat2_leave and R.seat2_leave("held L3 + R3") then return end -- dev51
                     local who = (a == t.p1) and "player 1" or "player 2"
                     R.note = { text = (a == t.p1) and "Co-op ended by player 1" or "Co-op: player 2 left", t_end = now + 3.0 }
                     coop_event("two controllers: " .. who .. " held L3 + R3 -> co-op off")
@@ -775,20 +871,7 @@ R.tp_join_tick = function()
 
                     local tg = R.join_target()
                     if state.active and tg ~= nil and cfg.coop_any then
-                        local X = state.pawn_idx
-                        R.tp_reset()
-                        t.p1, t.p2, t.restored, t.wait_release = oa, a, true, true
-                        pcall(json.dump_file, "DPC_two_pads.json", { p1 = oa, p2 = a })
-                        R.cp.on = false
-                        local okb = pcall(R.cp_begin)
-                        local oka, applied = pcall(R.cp_apply, { [1] = X, [2] = tg }, "player 2 joined")
-                        if not (okb and oka and applied) then
-                            pcall(R.cp_end, "could not set up")
-                            R.tp_reset()
-                            R.note = { text = "Co-op: could not give player 2 " .. tostring(tg), t_end = now + 4.0 }
-                        else
-                            coop_event(string.format("two controllers: player 2 joined with L3 + R3 (%X) on %s, player 1 keeps %s", a, tostring(tg), tostring(X)))
-                        end
+                        R.join_keep(oa, a, tg, "L3 + R3")
                         return
                     end
                     local ok, started = pcall(coop_start, type(tg) == "number" and tg or cfg.selected_pawn_idx)

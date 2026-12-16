@@ -7,19 +7,58 @@ local call, field, get_job, get_skills, get_party = S.call, S.field, S.get_job, 
 local state, addr_of, brain, coop, brain_event = S.state, S.addr_of, S.brain, S.coop, S.brain_event
 local brain_pos, quick, coop_pad_values, node_names = S.brain_pos, S.quick, S.coop_pad_values, S.node_names
 
--- dev34 (reported). DD2.exe 4.1:
+-- dev34 (reported: the controller rumbled when the Arisen was hit while a pawn was played). DD2.exe 4.1:
 -- UserPadManager.requestVibration(VibrationPresetRequestData, via.GameObject) rumbles only when the source
 -- GameObject's character is CharacterManager.ManualPlayer (the Arisen), so the Arisen's hits rumbled and the played
--- pawn's never did. While a pawn is played (not classic co-op, where player 1 is the Arisen): the Arisen's requests
--- are dropped, and the pawn's are made with ManualPlayer = the pawn for that one call.
-R.rmb = { ar = 0, pw = 0, n_drop = 0, n_pawn = 0 }
+-- pawn's never did. While a pawn is played alone: the Arisen's requests
+-- are dropped, and the pawn's are made in the Arisen's name: the GameObject is only used to look up that character.
+-- (Until 0.9.180-dev20 ManualPlayer was set to the pawn for the call, which job threads could see.)
+-- dev54: the game has one rumble, on the controller used last. With several players that was often somebody else's (and nobody's the
+-- character's own): a request passes only when that controller is the one of the player whose character was hit (ar_ok / pw_ok); else it is
+-- dropped and DPC gives that player's own controller a short pulse (due: counted in the hook, given in the tick).
+R.rmb = { ar = 0, pw = 0, n_drop = 0, n_pawn = 0, ar_ok = false, pw_ok = true, ar_due = 0, pw_due = 0, pulse = {} }
+R.rmb_pulse = function(seat, now)
+    if cfg.coop_p2_rumble == false then return end
+    local a = R.cp_dev(seat)
+    for _, d in ipairs(R.tp_devs()) do
+        if d:get_address() == a then
+            R.rb_set(d, 0.45 * (cfg.coop_p2_rumble_power or 1.0))
+            R.rmb.pulse[a] = now + 0.15
+            R.rmb.n_pulse = (R.rmb.n_pulse or 0) + 1
+        end
+    end
+end
+R.rmb_seats = function(B)
+    local now = os.clock()
+    for a, t in pairs(B.pulse) do
+        if now >= t then
+            B.pulse[a] = nil
+            for _, d in ipairs(R.tp_devs()) do if d:get_address() == a then R.rb_set(d, 0.0) end end
+        end
+    end
+    B.ar_ok, B.pw_ok, B.pw_on = false, true, not coop.active
+    if not R.in_coop() then B.ar_due, B.pw_due = 0, 0; return end
+    local last = nil -- the controller the game would shake
+    pcall(function() local d = sdk.get_managed_singleton("app.UserPadManager"):call("get_LastInputDevice"); last = d and d:get_address() end)
+    local function mine(seat)
+        local a = R.cp_dev(seat)
+        if a == "pad" then return true end
+        if a == "kb" or a == R.KB_ADDR then return false end
+        return a == nil or last == nil or a == last
+    end
+    local ar_seat = R.ar_is_played() and (R.p1_on_pawn() and 2 or 1) or nil
+    B.ar_ok = ar_seat ~= nil and mine(ar_seat)
+    B.pw_ok = mine(1)
+    if B.ar_due > 0 then B.ar_due = 0; if ar_seat and not B.ar_ok then R.rmb_pulse(ar_seat, now) end end
+    if B.pw_due > 0 then B.pw_due = 0; if not B.pw_ok then R.rmb_pulse(1, now) end end
+end
 R.rmb_tick = function()
     local B = R.rmb
-    B.on = cfg.pawn_rumble_follow ~= false and state.active and not coop.active and state.pawn_chara ~= nil or false
+    B.on = cfg.pawn_rumble_follow ~= false and state.active and state.pawn_chara ~= nil or false
     if not B.on then return end
+    R.rmb_seats(B)
     B.ar = state.arisen_chara and addr_of(state.arisen_chara:call("get_GameObject")) or 0
     B.pw = addr_of(state.pawn_chara:call("get_GameObject")) or 0
-    if not B.cm then B.cm = sdk.get_managed_singleton("app.CharacterManager") end
 end
 R.rmb_hook = function()
     local td = sdk.find_type_definition("app.UserPadManager")
@@ -32,28 +71,122 @@ R.rmb_hook = function()
         if go == 0 then return end
         local hs = thread.get_hook_storage()
         if go == B.ar then
+            if B.ar_ok then return end
+            B.ar_due = B.ar_due + 1
             B.n_drop = B.n_drop + 1
             hs.rmb_skip = true
             return sdk.PreHookResult.SKIP_ORIGINAL
         end
-        if go == B.pw and B.cm then
-            local cur = B.cm:get_field("<ManualPlayer>k__BackingField")
-            if cur and cur:get_address() ~= addr_of(state.pawn_chara) then
-                B.cm:set_field("<ManualPlayer>k__BackingField", state.pawn_chara)
-                hs.rmb_cur = cur
-                B.n_pawn = B.n_pawn + 1
+        if go == B.pw and B.ar ~= 0 and B.pw_on then -- (classic: DPC's own pulses, R.rb_tick)
+            if not B.pw_ok then
+                B.pw_due = B.pw_due + 1
+                hs.rmb_skip = true
+                return sdk.PreHookResult.SKIP_ORIGINAL
             end
+            args[4] = sdk.to_ptr(B.ar)
+            B.n_pawn = B.n_pawn + 1
         end
     end, function(retval)
         local hs = thread.get_hook_storage()
         if hs.rmb_skip then hs.rmb_skip = nil; return sdk.to_ptr(0) end
-        local cur = hs.rmb_cur
-        if cur then hs.rmb_cur = nil; pcall(R.rmb.cm.set_field, R.rmb.cm, "<ManualPlayer>k__BackingField", cur) end
         return retval
     end)
 end
 pcall(R.rmb_hook)
 re.on_pre_application_entry("UpdateBehavior", function() pcall(R.rmb_tick) end)
+
+-- 0.9.180-dev17 (rule 1; night list 2026-12-11): dodge steps that differ for the Arisen. DD2.exe 4.1:
+--  * Thief, Job04AbsoluteAvoidanceAvoid.executeJustAvoid(full): only the CharacterManager.ManualPlayer gets the slow
+--    motion (WorkRateSystem.setWorkRate, values in _JustParam / _HalfJustParam's _WorkRateParam), and for a party pawn a
+--    half just dodge turns into a full one at random (getPawnJustPer); the Arisen's goes by timing alone. dev20: the
+--    action runs on job threads, so dev17's ManualPlayer swap there was seen by other threads, and it left the random
+--    upgrade in. Now nothing global is touched: for a played pawn the chance is 0 for that call, and the game's own
+--    setWorkRate is called with the same values after it.
+--  * Fighter, Job01HindsightSlashAvoidance.start: a party pawn gets ForceJustAvoidance at random (getPawnJustAvoidancePer);
+--    the Arisen only by timing. A played pawn has it cleared, so her Hindsight Slash goes by timing as his does.
+-- tools/capture/test_dodge.py. Switch pawn_dodge_parity; counts R.dodge.
+R.dodge = { slow = 0, norandom = 0, cleared = 0, err = 0, played = {}, tid = {} }
+R.dodge_tick = function()
+    local D = R.dodge
+    D.on = cfg.pawn_dodge_parity ~= false and state.active or false
+    local t = {}
+    if D.on and R.players then
+        local ar = state.arisen_chara and addr_of(state.arisen_chara) or 0
+        for _, ch in pairs(R.players()) do
+            local a = addr_of(ch)
+            if a and a ~= 0 and a ~= ar then t[a] = ch end
+        end
+    end
+    D.played = t
+    if not R.rmb.cm then R.rmb.cm = sdk.get_managed_singleton("app.CharacterManager") end
+end
+R.dodge_hook = function()
+    local td = sdk.find_type_definition("app.Job04AbsoluteAvoidanceAvoid")
+    local m = td and td:get_method("executeJustAvoid(System.Boolean)")
+    if m then
+        sdk.hook(m, function(args)
+            local D, hs = R.dodge, thread.get_hook_storage()
+            hs.dodge_thief = nil
+            if not D.on then return end
+            local act = sdk.to_managed_object(args[2])
+            local ch = act and act:get_field("<Character>k__BackingField")
+            if not ch or not D.played[ch:get_address()] then return end
+            hs.dodge_thief, hs.dodge_full = ch, (sdk.to_int64(args[3]) & 1) == 1
+            D.tid[thread.get_id()] = true
+        end, function(retval)
+            local D, hs = R.dodge, thread.get_hook_storage()
+            local ch = hs.dodge_thief
+            if not ch then return retval end
+            hs.dodge_thief = nil
+            D.tid[thread.get_id()] = nil
+            local ok, e = pcall(function()
+                local p = ch:call("get_Human"):get_field("<Param>k__BackingField"):get_field("JobParam")
+                    :get_field("Job04Parameter"):get_field("_AbsoluteAvoidanceParam")
+                local w = p:get_field(hs.dodge_full and "_JustParam" or "_HalfJustParam"):get_field("_WorkRateParam")
+                local ws = sdk.get_managed_singleton("app.WorkRateSystem")
+                if not (w and ws) then return end
+                ws:call("setWorkRate(app.WorkRateSystem.Category, System.Int32, System.Single, System.Single)",
+                    w:get_field("Category"), w:get_field("ID"), w:get_field("Rate"), w:get_field("Timer"))
+                D.slow = D.slow + 1
+            end)
+            if not ok then D.err, D.last_err = D.err + 1, tostring(e) end
+            return retval
+        end)
+        local pm = sdk.find_type_definition("app.Job04Parameter.AbsoluteAvoidanceParameter")
+        pm = pm and pm:get_method("getPawnJustPer")
+        if pm then
+            sdk.hook(pm, function() end, function(retval) -- its one caller is executeJustAvoid, on the same thread
+                if not R.dodge.tid[thread.get_id()] then return retval end
+                R.dodge.norandom = R.dodge.norandom + 1
+                return sdk.float_to_ptr(0.0)
+            end)
+        end
+    else log_msg("dodge parity: Job04AbsoluteAvoidanceAvoid.executeJustAvoid not found (game update?)") end
+    td = sdk.find_type_definition("app.Job01HindsightSlashAvoidance")
+    m = td and td:get_method("start(via.behaviortree.ActionArg)")
+    if m then
+        sdk.hook(m, function(args)
+            if R.dodge.on then thread.get_hook_storage().dodge_act = args[2] end
+        end, function(retval)
+            local hs = thread.get_hook_storage()
+            local p = hs.dodge_act
+            hs.dodge_act = nil
+            if p then
+                local ok, e = pcall(function()
+                    local act = sdk.to_managed_object(p)
+                    local ch = act and act:get_field("Chara") -- a UseCharacterAction, not a JobAction (dev17 read the wrong name)
+                    if ch and R.dodge.played[ch:get_address()] and act:get_field("ForceJustAvoidance") then
+                        act:set_field("ForceJustAvoidance", false); R.dodge.cleared = R.dodge.cleared + 1
+                    end
+                end)
+                if not ok then R.dodge.err, R.dodge.last_err = R.dodge.err + 1, tostring(e) end
+            end
+            return retval
+        end)
+    else log_msg("dodge parity: Job01HindsightSlashAvoidance.start not found (game update?)") end
+end
+pcall(R.dodge_hook)
+re.on_pre_application_entry("UpdateBehavior", function() pcall(R.dodge_tick) end)
 R.ring_hook = function()
     if R.ring_hooked then return end
     R.ring_hooked = true
@@ -63,10 +196,14 @@ R.ring_hook = function()
     sdk.hook(m, function(args)
         thread.get_hook_storage().dpc_ring = args[2]
     end, function(retval)
-        -- 0.9.179-dev7 (spell-rings-1: the rings did not show): this hook switched the very rings the dev3 spell rings point at the
+        -- 0.9.179-dev7 (spell-rings-1: "no rings"): this hook switched the very rings the dev3 spell rings point at the
         -- played Mage / Sorcerer off. Not while those are wanted (R.spell_rings_want).
-        local sr_want = R.spell_rings_want and R.spell_rings_want()
-        if state.active and not coop.active and cfg.hide_arisen_ring ~= false and not sr_want then
+        -- dev63: that was while those rings used this layer; a caster's is another one (ui020802), so only a played Magick Archer needs it
+        local sr_want = state.pawn_job == 8 and R.spell_rings_want and R.spell_rings_want()
+        -- 0.9.180-dev47: nor in player 1's view while player 2 plays the Arisen in split screen (R.ma_draw has the rings then)
+        local p2_ar = cfg.split_bow_rings ~= false and R.ar_split_p2 and R.ar_split_p2()
+        local own_view = p2_ar and R.ma_game and R.ma_game() -- dev48: the layer itself is in player 2's view now
+        if not own_view and state.active and (p2_ar or not R.ar_is_played()) and cfg.hide_arisen_ring ~= false and not sr_want then
             pcall(function()
                 local u = sdk.to_managed_object(thread.get_hook_storage().dpc_ring)
                 local go = u and u:call("get_GameObject")
@@ -101,9 +238,10 @@ R.order_hook = function()
     sdk.hook(m, function(args)
         local skip = false
         pcall(function()
-            if R.ord_bypass or coop.active or not cfg.pad_hold_select then return end
+            if R.ord_bypass then return end
             local order = sdk.to_int64(args[3]) & 0xFFFFFFFF
             if order == 0 then return end
+            if coop.active or not cfg.pad_hold_select then skip = R.ord_native(order); return end
             -- v0.9.98: the game can give the order on RELEASE (its own hold timing); after a hold that did the
             -- mod's action, swallow that too (reported: after the hold took control, the pawn still got the Go order; the hold must swallow it)
             if R.dh and R.dh.fired then R.ord_block_raw = true end
@@ -130,7 +268,7 @@ R.order_hook = function()
             local gt = sdk.find_type_definition("via.hid.GamePad")
             local pad = gs and gt and sdk.call_native_func(gs, gt, "get_MergedDevice")
             if pad then b = pad:call("get_Button") or 0 end
-            if not R.dpad_dir(b) then return end
+            if not R.dpad_dir(b) then skip = R.ord_native(order); return end
             local dh = R.dh
             if dh then
                 if not dh.fired and not dh.order then dh.order, dh.pc = order, sdk.to_managed_object(args[2]) end
@@ -359,7 +497,7 @@ end
 -- climbing camera is switched back to the usual one, as the bow-aim exit does.
 
 R.climb_cam_off = function()
-    if not (cfg.possess_no_climb_cam and state.active and state.pawn_chara and not coop.active) then return end
+    if not (cfg.possess_no_climb_cam and R.p1_on_pawn() and (not coop.active or R.views_on())) then return end -- dev54: one screen with player 2 on the Arisen: the camera is his
     local now = os.clock()
     if now < (R.ccam_next or 0) then return end
     R.ccam_next = now + 0.25
@@ -506,6 +644,18 @@ R.int_scan = function(chara)
                         R.int_rift_skips = (R.int_rift_skips or 0) + 1
                         return
                     end
+                    -- 0.9.180-dev36 (reported: player 2's pawn got a prompt at a campfire they cannot use): the game marks every point with who may use it (InteractiveObjectData.CharacterTypeEnum, flags: 1
+                    -- the player, 2 the party's pawns). Read live: campfires (gm80_079: Camp, Bonfire) and riftstones (gm80_053)
+                    -- are 1 only; chests 3, pickups 7, gather points 15. A thing with no point for a pawn gets no prompt.
+
+                    local for_pawn = nil
+                    if not dead then
+                        for i = 0, math.min(o:call("get_NumInteractPoints") or 0, 16) - 1 do
+                            local who = o:call("getTargetCharacterType", i)
+                            if type(who) ~= "number" or (who & 2) ~= 0 then for_pawn = i; break end
+                        end
+                        if not for_pawn then R.int_player_only = (R.int_player_only or 0) + 1; return end
+                    end
                     -- 0.9.179-dev80 (reported: player 1's pawn next to a downed cyclops, F pressed 31 times without picking up the item; recorder: every press went to the cyclops corpse, already looted, never to the dropped item):
                     -- a corpse looted by a played pawn in the last 60 s is passed over, and anything else beats a corpse
                     -- (a big monster's root can be nearer than the item lying by its head)
@@ -516,7 +666,7 @@ R.int_scan = function(chara)
                     -- that point (a cyclops's root can be metres from the loot by its head). No point left: passed over.
 
 
-                    local pno = 0
+                    local pno = for_pawn or 0
                     if dead then
                         local m_en, m_gl, m_pos = R.int_pt_methods()
                         if m_en then
@@ -586,15 +736,24 @@ R.rev_npc_press = function(now)
         log_msg("Wakestone revive: none in the bag")
         return
     end
-    if brain.in_battle and brain.in_battle() then
-        R.note = { text = "Finish the fight first: the Arisen revives people out of battle", t_end = now + 2.5 }
-        return
-    end
     if now >= (R.rev_confirm_until or 0) then
         R.rev_confirm_until = now + 2.5
         return
     end
     R.rev_confirm_until = 0
+    -- 0.9.180-dev16 (reported: no revive in the middle of a fight): in battle he is not warped; he runs to the body
+    -- (R.rev_walk_tick, the Arisen's scripted stick; round obstacles, brought over if stuck) and starts the revive within 1.6 m. Switch pawn_revive_in_battle.
+
+    if brain.in_battle and brain.in_battle() then
+        if cfg.pawn_revive_in_battle == false then
+            R.note = { text = "Finish the fight first: the Arisen revives people out of battle", t_end = now + 2.5 }
+            return
+        end
+        R.rev_walk = { t_end = now + 12.0, obj = r.obj, chara = r.chara, id = r.id, name = r.name, pos = r.pos }
+        R.note = { text = "The Arisen is coming to revive " .. tostring(r.name or "them"), t_end = now + 2.5 }
+        log_msg("Wakestone revive: in battle, the Arisen runs to " .. tostring(r.id))
+        return
+    end
     local ar = state.arisen_chara
     -- next to the body, on the side the pawn stands on, a little up (the warp rules: never onto the anchor itself)
     local px, py, pz = brain_pos(state.pawn_chara)
@@ -607,6 +766,75 @@ R.rev_npc_press = function(now)
     R.brain_hold_until = now + 8.0
     R.rev_job = { t = now + 0.6, obj = r.obj, chara = r.chara, id = r.id }
     log_msg(string.format("Wakestone revive: Arisen brought to %s, interact in 0.6 s", tostring(r.id)))
+end
+R.rev_walk_tick = function()
+    local w = R.rev_walk
+    if not w then return end
+    local now = os.clock()
+    local robot = S.robot
+    local function stop(msg)
+        R.rev_walk = nil
+        if robot.arisen and robot.arisen.rev then robot.arisen = nil end
+        if msg then R.note = { text = msg, t_end = now + 3.0 } end
+    end
+    local ar = state.arisen_chara
+    if not ar or ar:call("get_IsDead") == true then return stop() end
+    if w.chara:call("get_IsDead") ~= true then return stop() end
+    local ax, _, az = brain_pos(ar)
+    if not ax then return stop() end
+    local bx, bz = w.pos[1], w.pos[3]
+    local dx, dz = bx - ax, bz - az
+    local d = math.sqrt(dx * dx + dz * dz)
+    -- 0.9.180-dev21: first out of whatever skill his AI had him in. The Fighter's shield counter (skill 10) waits to be
+    -- hit and ignores the stick: he stood in it for the whole run. Measured on him: guard tap out in 0.6 s, jump 1.7 s,
+    -- requestEndAction 2.1 s; stick, dash and sheathe do nothing. Tries them in that order, 0.8 s each.
+    local node = tostring((R.node_names(ar)))
+    if node:find("Job%d") and (w.n_break or 0) < 4 then
+        if now >= (w.break_next or 0) then
+            w.n_break = (w.n_break or 0) + 1
+            w.break_next = now + 0.8
+            w.break_want = S.ACTION_FLAGS[w.n_break == 2 and "Jump" or "JobSpecialAction"] or 0
+            if w.n_break >= 3 then w.break_want = 0; pcall(function() ar:call("get_HumanActionSelector"):call("requestEndAction") end) end
+            log_msg(string.format("Wakestone revive: the Arisen is in %s, try %d to end it", (node:gsub(".*%.", "")), w.n_break))
+        end
+        w.best, w.best_t = d, now
+        robot.arisen = { until_t = now + 0.3, yaw = math.atan(dx, dz), mag = 1.0, rev = true,
+            want = now < w.break_next - 0.65 and w.break_want or 0, label = "Wakestone revive: ending his skill" }
+        return
+    end
+    if d <= 1.6 then
+        stop()
+        R.brain_hold_until = now + 8.0
+        R.rev_job = { t = now + 0.1, obj = w.obj, chara = w.chara, id = w.id }
+        return
+    end
+    -- 0.9.180-dev21 (test_revive.py on the city bridge: he ran into a wall for 12 s and gave up): no closer by 0.4 m in
+    -- 0.7 s = something is in the way: he goes round it, 65 degrees to one side for 0.9 s, then the other side. Still not
+    -- there after 5 s of that (or when the time is up): he is brought beside the body, as out of battle.
+    local yaw = math.atan(dx, dz)
+    if not w.best or d < w.best - 0.4 then w.best, w.best_t = d, now end
+    if not w.side_until and now - w.best_t > 0.7 then
+        w.side = -(w.side or -1)
+        w.side_until, w.stuck_t, w.n_side = now + 0.9, w.stuck_t or now, (w.n_side or 0) + 1
+    end
+    if w.side_until then
+        if now < w.side_until then yaw = yaw + w.side * math.rad(65.0)
+        else w.side_until, w.best, w.best_t = nil, d, now end
+    end
+    if now > w.t_end or (w.stuck_t and now - w.stuck_t > 5.0) then
+        local px, _, pz = brain_pos(state.pawn_chara)
+        local ux, uz = (px or bx + 1.0) - bx, (pz or bz) - bz
+        local l = math.sqrt(ux * ux + uz * uz)
+        if l < 0.01 then ux, uz, l = 1.0, 0.0, 1.0 end
+        stop()
+        ar:call("warp(via.vec3, app.CharacterWarpOption)", Vector3f.new(bx + ux / l * 1.2, w.pos[2] + 0.4, bz + uz / l * 1.2), nil)
+        R.brain_hold_until = now + 8.0
+        R.rev_job = { t = now + 0.6, obj = w.obj, chara = w.chara, id = w.id }
+        log_msg(string.format("Wakestone revive: no way through to %s in %d tries, the Arisen was brought over", tostring(w.id), w.n_side or 0))
+        return
+    end
+    robot.arisen = { until_t = now + 0.3, yaw = yaw, mag = 1.0, want = 0, rev = true,
+        label = "Wakestone revive: going to " .. tostring(w.name or w.id) }
 end
 R.rev_job_tick = function()
     local j = R.rev_job
@@ -635,7 +863,13 @@ R.rev_job_tick = function()
         dev_error("wakestone revive", err)
     end
 end
-re.on_pre_application_entry("UpdateBehavior", function() if R.rev_job and R.world_now then pcall(R.rev_job_tick) end end)
+re.on_pre_application_entry("UpdateBehavior", function()
+    if R.rev_walk and R.world_now then
+        local okw, ew = pcall(R.rev_walk_tick)
+        if not okw then R.rev_walk = nil; if S.robot.arisen and S.robot.arisen.rev then S.robot.arisen = nil end; dev_error("wakestone revive walk", ew) end
+    end
+    if R.rev_job and R.world_now then pcall(R.rev_job_tick) end
+end)
 
 R.int_label_for = function(name, dead, item)
     if dead then return "Loot" end
@@ -660,6 +894,50 @@ R.int_pt_methods = function()
     return R.int_pt_m[1], R.int_pt_m[2], R.int_pt_m[3]
 end
 
+-- 0.9.180-dev60: the assisted revive (found live 2026-11-15, see puppeteer.lua): the downed pawn gets up with a share of his health
+R.revive_pawn = function(ch)
+    local pm = sdk.get_managed_singleton("app.PawnManager")
+    local pw = pm and pm:call("getPartyPawn(app.Character, System.Boolean)", ch, false)
+    if not pw then error("no app.Pawn for the downed character") end
+    local hit = ch:call("get_Hit")
+    local mx = hit:call("get_ReducedMaxHp")
+    if type(mx) ~= "number" or mx <= 0 then mx = hit:call("get_OriginalMaxHp") or 100 end
+    local hp = mx * (cfg.pawn_revive_health or 0.5)
+    pw:call("setPawnRevive(System.Single, System.Boolean, System.Boolean)", hp, false, false)
+    if (hit:call("get_Hp") or 0) < hp * 0.9 then hit:call("setHpValue(System.Single, System.Boolean)", hp, false) end
+end
+R.down_near = function(chara) -- the nearest downed party pawn within reach: { chara, name, pos } or nil
+    if not cfg.pawn_revive then return nil end
+    local px, py, pz = brain_pos(chara)
+    if not px then return nil end
+    local best, bd, me = nil, (cfg.pawn_interact_range or 2.2) + 0.6, chara:get_address()
+    for _, e in ipairs(get_party()) do
+        if e.chara:get_address() ~= me and call(e.chara, "get_IsDead") == true then
+            local x, y, z = brain_pos(e.chara)
+            local d = x and math.sqrt((x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2)
+            if d and d <= bd then best, bd = { chara = e.chara, name = tostring(e.name), pos = { x, y + 0.4, z } }, d end
+        end
+    end
+    return best
+end
+-- players 2+ on a pawn revive like player 1's does: Interact held (cfg.pawn_revive_hold). They had no revive at all. true: theirs this frame
+R.xrev_tick = function(sl, raw, who, now)
+    local w = sl.int_down
+    if not w then sl.int_rev_t0, sl.int_hold = nil, nil; return false end
+    local m = R.bind_mask("Interact") or 0x80
+    local held, prev, hold = (raw & m) ~= 0, sl.int_prev, cfg.pawn_revive_hold or 0
+    sl.int_prev = raw
+    if not held then sl.int_rev_t0 = nil
+    elseif prev ~= nil and (prev & m) == 0 and now >= (sl.int_cool or 0) then sl.int_rev_t0 = now end
+    local t = sl.int_rev_t0 and now - sl.int_rev_t0
+    sl.int_label = (hold > 0 and "Hold: Revive " or "Revive ") .. w.name
+    sl.int_hold = hold > 0 and (t and math.min(1.0, t / hold) or 0.0) or nil -- the ring by the prompt (R.hold_ring)
+    if not t or t < hold then return true end
+    sl.int_rev_t0, sl.int_cool, sl.int_next, sl.int_down, sl.int_label, sl.int_hold = nil, now + 1.0, now + 0.6, nil, nil, nil
+    local ok, err = pcall(R.revive_pawn, w.chara)
+    if ok then log_msg(tostring(who) .. ": revived " .. w.name) else dev_error("co-op pawn revive", err) end
+    return true
+end
 R.xint_tick = function(sl, chara, raw, who)
     if not (cfg.pawn_interact and chara) then return end
     local now = os.clock()
@@ -670,7 +948,14 @@ R.xint_tick = function(sl, chara, raw, who)
         sl.int_pno = best and R.int_scan_pno or 0
         sl.int_item = bn ~= nil and bn:find("^gm82_000") ~= nil
         sl.int_label = best and R.int_label_for(bn, bdead, sl.int_item) or nil
+        local was = sl.int_down
+        sl.int_down = R.down_near(chara)
+        if sl.int_down then
+            sl.int_obj, sl.int_pos = nil, sl.int_down.pos
+            if was and not same_obj(was.chara, sl.int_down.chara) then sl.int_rev_t0 = nil end
+        end
     end
+    if R.xrev_tick(sl, raw, who, now) then return end
     local m = R.bind_mask("Interact") or 0x80
     local prev = sl.int_prev
     sl.int_prev = raw
@@ -742,7 +1027,7 @@ R.cross_hook = function()
         local act_hp, act_st = 39, 40 -- app.CharacterInput.Action RecoverHpItem / RecoverStaminaItem (the keys' Action field, read live)
         sdk.hook(m, function(args)
             local C = R.cross
-            if not (state.active and not coop.active and cfg.pawn_quick_item and cfg.pawn_quick_item_labels and C.widget) then return end
+            if not (R.p1_on_pawn() and cfg.pawn_quick_item and cfg.pawn_quick_item_labels and C.widget) then return end
             if not (C.own.hp or C.own.stamina) then return end
             pcall(function()
                 if C.widget:get_field("IsShift") ~= true then return end
@@ -760,8 +1045,9 @@ R.cross_hook = function()
     end)
     if not ok then dev_error("quick item label hook", err) end
 end
-R.item_tick = function()
-    R.lantern_sync()
+-- the card of the player on the main played pawn. dev68: its own function, so a pawn who is down is read too (the tick skips the rest then,
+-- and the last health stood in their view and over them: seen in the game)
+R.c2_card = function()
     if coop.active and state.active and state.pawn_chara then
         R.c2view = R.c2view or {}
         -- 0.9.178-dev7 (test PC: player 2 on the Arisen had player 1's pawn on his card and no bars over him): in
@@ -774,13 +1060,19 @@ R.item_tick = function()
         local b2 = coop.last_btn or 0
         if p2_ar then local v2 = R.tp_p1 and R.tp_p1(); b2 = v2 and v2.b or 0 end
         pcall(R.card_refresh, R.c2view, p2_ar or state.pawn_chara, b2)
+    end
+end
+R.item_tick = function()
+    R.lantern_sync()
+    R.c2_card()
+    if coop.active and state.active and state.pawn_chara then
         R.dord_c2 = R.dord_c2 or {}
-        pcall(R.dord, R.dord_c2, S.pad_buttons or 0, state.pawn_chara, "player 2")
+        pcall(R.dord, R.dord_c2, S.pad_buttons or 0, state.pawn_chara, "player " .. tostring(R.person(R.main_seat())))
     end
     pcall(R.dord_watch_tick)
     if not (cfg.pawn_quick_item and state.active and state.pawn_chara and state.arisen_chara) then return end
     local now = os.clock()
-    if cfg.pawn_quick_item_labels and not coop.active then R.cross_hook(); R.cross_scan(now) end
+    if cfg.pawn_quick_item_labels and R.p1_on_pawn() then R.cross_hook(); R.cross_scan(now) end
     local kind
     if coop.active then
         local pv = coop_pad_values()
@@ -971,101 +1263,7 @@ R.qi_pad = function(st, raw, chara, who)
     end)
     if not ok then dev_error("co-op quick item", err) end
 end
--- dev23. A co-op player's D-pad tap with no shoulder button or trigger held: the
--- game's layout (up Go, down Come, left Wait, right Help). Mode 2 gives the real order through the game's own
--- app.PawnOrderController (one, on the PawnMetaAI object; it orders every pawn no one plays, and the pawns answer
--- in their own voices) and plays a gesture on the player's character; mode 3 plays the gesture only. The gestures are
--- app.HumanActionID nodes (GesComehere, GesPointing, GesCall, GesSoothe), requested only while the character is in
--- locomotion (the engine ignores them mid-attack anyway). A direction the item shortcut takes as a plain press (the
--- game binds no held button for it) stays the item's.
-
-R.DORD = {
-    { mask = "LUp", def = 0x1, order = 2, ges = "GesPointing", name = "Go", item = "RecoverHpItem" },
-    { mask = "LDown", def = 0x2, order = 1, ges = "GesComehere", name = "Come", item = "RecoverStaminaItem" },
-    { mask = "LLeft", def = 0x4, order = 4, ges = "GesSoothe", name = "Wait" },
-    { mask = "LRight", def = 0x8, order = 3, ges = "GesCall", name = "Help", item = "Lantern" },
-}
-R.dord_pc = function()
-    local pc = R.dord_pc_obj
-    if pc and sdk.is_managed_object(pc) then return pc end
-    R.dord_pc_obj = nil
-    local sm = sdk.get_native_singleton("via.SceneManager")
-    local scene = sm and sdk.call_native_func(sm, sdk.find_type_definition("via.SceneManager"), "get_CurrentScene")
-    local arr = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.PawnOrderController"))
-    local els = arr and arr.get_elements and arr:get_elements() or {}
-    pc = els[1]
-    if pc then pc:add_ref(); R.dord_pc_obj = pc end
-    return pc
-end
-R.dord = function(st, raw, chara, who)
-    local mode = cfg.coop_dpad_orders or 2
-    -- dev60: gestures removed (tests dpad-1 / dpad-2 and six request forms on three layers: accepted, never played;
-    -- the Arisen's and pawns' action trees have no gesture nodes). Mode 3 (gesture only) now does nothing.
-    if mode ~= 2 or not chara then return end
-    local prev = st.do_prev
-    st.do_prev = raw
-    if prev == nil then return end
-    local pv = coop_pad_values()
-    local mods = (pv.LTrigTop or 0x100) | (pv.LTrigBottom or 0x200) | (pv.RTrigTop or 0x400) | (pv.RTrigBottom or 0x800)
-    if (raw & mods) ~= 0 then return end
-    local trg = raw & ~prev
-    local e
-    for _, d in ipairs(R.DORD) do
-        if (trg & (pv[d.mask] or d.def)) ~= 0 then e = d end
-    end
-    if not e then return end
-    if e.item and cfg.pawn_quick_item and R.qi_pre_mask and R.qi_pre_mask(e.item) == 0 then
-        if e.item ~= "Lantern" or cfg.pawn_quick_lantern then return end
-    end
-    local now = os.clock()
-    if now < (st.do_next or 0) then return end
-    st.do_next = now + 0.5
-    local r = { who = who, name = e.name, mode = mode, t = now }
-    if mode == 2 then
-        local okp, pc = pcall(R.dord_pc)
-        if not okp then r.order = "lookup error " .. tostring(pc); pc = nil end
-        if pc then
-            R.ord_bypass = true
-            local okr, res = pcall(pc.call, pc, "tryUpdatePawnOrder(app.PawnOrderController.PawnOrder)", e.order)
-            R.ord_bypass = false
-            r.order = okr and tostring(res) or ("error " .. tostring(res))
-        else
-            r.order = r.order or "no order controller"
-        end
-    end
-    local okg, errg = true, nil
-    if false then okg, errg = pcall(function()
-        local am = chara:call("get_ActionManager")
-        local fsm = am and am:get_field("Fsm")
-        local node = fsm and fsm:call("getCurrentNodeName(System.UInt32)", 0) or ""
-        r.node = node
-        if not node:find("Locomotion") then r.ges = "busy"; return end
-        -- dev59: through the action selector, the way the pawn AI requests its actions; idle requests paused 1.4 s
-        local sel = chara:call("get_HumanActionSelector")
-        if sel then
-            DPC_GES_HOLD[sel:get_address()] = now + 1.4
-            sel:call("requestAction(System.String, System.UInt32)", e.ges, 0xFFFFFFFF)
-        else
-            am:call("requestActionCore(app.ActionManager.Priority, System.String, System.UInt32)", 0, e.ges, 0)
-        end
-        r.ges = e.ges
-        R.dord_watch = { chara = chara, want = e.ges, t = now }
-    end) end
-    if not okg then r.ges = "error " .. tostring(errg) end
-    R.dord_last = r
-    R.dord_n = (R.dord_n or 0) + 1
-    log_msg(string.format("Co-op D-pad: %s -> %s (order %s, gesture %s)", tostring(who), e.name, tostring(r.order or "-"), tostring(r.ges)))
-end
--- did the gesture actually play? (read for the test; dropped after a second)
-R.dord_watch_tick = function()
-    local w = R.dord_watch
-    if not w then return end
-    if os.clock() - w.t > 1.0 then R.dord_watch = nil; return end
-    pcall(function()
-        local n = w.chara:call("get_ActionManager"):get_field("Fsm"):call("getCurrentNodeName(System.UInt32)", 0) or ""
-        if n:find(w.want, 1, true) then R.dord_played = (R.dord_played or 0) + 1; R.dord_watch = nil end
-    end)
-end
+-- A co-op player's D-pad orders (R.dord) are in orders.lua since 0.9.180-dev30.
 -- what a player's card shows on its item line, read on the game thread a few times a second
 R.card_refresh = function(v, chara, btn)
     local now = os.clock()
@@ -1096,6 +1294,7 @@ R.card_refresh = function(v, chara, btn)
         local sm = chara:call("get_StaminaManager")
         local mx = sm and sm:call("get_MaxValue") or 0
         if mx > 0 then v.st = math.max(0.0, math.min(1.0, (sm:call("get_RemainingAmount") or 0) / mx)) end
+        R.states_read(v, chara) -- dev65
         v.items = v.items or {}
         for _, kind in ipairs({ "hp", "stamina" }) do
             local id, n, owner = R.qi_pick(kind, chara)
@@ -1109,12 +1308,14 @@ R.card_refresh = function(v, chara, btn)
         v.lantern = lc and lc:call("get_IsLanternOn") == true
         local hu = chara:call("get_Human")
         v.sk_now = hu and hu:call("get_CustomSkillState") or 0
+        v.arrow = nil
+        if v.job == 8 and hu then v.arrow = hu:call("get_Job08ActionCtrl"):call("get_ArrowType") end -- dev50: Conversion: the palette's name for his aimed shot
     end)
 end
 
 -- v0.9.75 the red screen edge / red flash / heartbeat (app.ui022401, GuiManager.ScreenEffect) report the ARISEN's
--- health, also while the camera and controls are on a possessed pawn. While possessing (not co-op, where player 1 is
--- the Arisen): isDangerHp() answers for the possessed pawn instead (below the game's own danger share,
+-- health, also while the camera and controls are on a possessed pawn. While player 1 plays a pawn (dev54: in co-op too;
+-- it is their HUD, whoever plays the Arisen): isDangerHp() answers for the possessed pawn instead (below the game's own danger share,
 -- GuiManager.getDangerHpRate, 0.25), and reqCritical() (the flash when the Arisen is hit hard) is skipped. The
 -- Arisen's own danger shows on his overhead bar, which pulses red.
 R.danger_hook = function()
@@ -1123,7 +1324,7 @@ R.danger_hook = function()
     pcall(function()
         local td = sdk.find_type_definition("app.ui022401")
         sdk.hook(td:get_method("isDangerHp"), function(args) end, function(retval)
-            if state.active and not coop.active and cfg.possess_danger_pawn and state.pawn_chara then
+            if R.p1_on_pawn() and cfg.possess_danger_pawn then
                 local low = false
                 pcall(function()
                     local hit = state.pawn_chara:call("get_Hit")
@@ -1138,7 +1339,7 @@ R.danger_hook = function()
             return retval
         end)
         sdk.hook(td:get_method("reqCritical"), function(args)
-            if state.active and not coop.active and cfg.possess_danger_pawn then
+            if R.p1_on_pawn() and cfg.possess_danger_pawn then
                 R.danger_skips = (R.danger_skips or 0) + 1
                 return sdk.PreHookResult.SKIP_ORIGINAL
             end
@@ -1149,7 +1350,7 @@ R.danger_hook = function()
         local rm = gtd and gtd:get_method("requestCriticalEffect")
         if rm then
             sdk.hook(rm, function(args)
-                if state.active and not coop.active and cfg.possess_danger_pawn then
+                if R.p1_on_pawn() and cfg.possess_danger_pawn then
                     R.danger_skips = (R.danger_skips or 0) + 1
                     return sdk.PreHookResult.SKIP_ORIGINAL
                 end
@@ -1163,7 +1364,7 @@ R.danger_hook = function()
         -- its own, so it most likely notices the Arisen's health drop inside its update). Two more places, each
         -- counted: the flag is cleared right before the widget's flow step, and after the widget's update the
         -- flow is put back to Wait unless the played pawn itself is low on health.
-        local function ours() return state.active and not coop.active and cfg.possess_danger_pawn end
+        local function ours() return R.p1_on_pawn() and cfg.possess_danger_pawn end
         local function pawn_low()
             local low = false
             pcall(function()
@@ -1249,6 +1450,27 @@ R.danger_unstick = function()
         end
     end)
 end
+-- 0.9.180-dev71 (reported: player 1's gyro aim did nothing): player 1 looks through the game's own camera, and the block below (the
+-- game reads whichever pad was used last, so player 2 could turn it) took his gyro too; only the views a split-screen mod draws
+-- had one. The aim camera adds CharacterInput.GyroAngularVelocity (RotateCameraControllerBase.updateRotation 0x279cc8), which
+-- UserInput.update fills (0x3d8aa3: the rate x the frame time in 60ths) and the block leaves at 0. Now, while that camera aims for
+-- player 1, his own controller's rate goes in there. On the keyboard, or when the shared picture aims for someone else: none.
+R.gyro_p1 = { on = false, n = 0 }
+R.gyro_p1.want = function()
+    if R.gyro_of(1) == nil then return false end
+    if R.views_on() then return true end -- every player has a view: the game's camera is player 1's alone
+    local f = _G.DPC_API and _G.DPC_API.aim_setting
+    return f ~= nil and f(R.person(1)) ~= nil
+end
+R.gyro_p1.feed = function(inp)
+    local G, now = R.gyro_p1, os.clock()
+    local dt = G.t and math.max(0.0, math.min(now - G.t, 0.1)) or 1.0 / 60.0
+    G.t = now
+    local y, x = R.gyro_of(1)
+    if not y then return end
+    inp:set_field("<GyroAngularVelocity>k__BackingField", Vector2f.new(y * dt * 60.0, -x * dt * 60.0))
+    G.n = G.n + 1
+end
 R.gyro_tick = function()
     R.danger_unstick()
     if state.active and cfg.possess_danger_pawn then R.danger_hook() end
@@ -1265,15 +1487,33 @@ R.gyro_tick = function()
                 return retval
             end)
         end)
+        pcall(function()
+            local m = sdk.find_type_definition("app.UserInput"):get_method("update")
+            sdk.hook(m, function(args)
+                local st = thread.get_hook_storage()
+                local inp = R.gyro_p1.on and state.arisen_input
+                st.gyro_in = inp and sdk.to_int64(args[2]) == inp:get_address() and inp or nil
+            end, function(rv)
+                local inp = thread.get_hook_storage().gyro_in
+                if inp then pcall(R.gyro_p1.feed, inp) end
+                return rv
+            end)
+        end)
     end
-    pcall(function()
+    local ok, err = pcall(function()
+        local G = R.gyro_p1
         local mcc = R.aim_mcc()
         local cur = mcc and field(mcc, "_CurrentCameraController")
-        if cur and cur:call("get_GyroEnable") == true then
+        local aims = cur ~= nil and cur:call("get_GyroEnable") == true
+        local own = aims and G.want()
+        if aims and not own then
             cur:call("set_GyroEnable(System.Boolean)", false)
             R.gyro_cleared = (R.gyro_cleared or 0) + 1
         end
+        if own and not G.on then R.gyro_reset(1); G.t = nil end -- as an aim starts: how he holds the pad now is level
+        G.on = own == true
     end)
+    if not ok then R.gyro_p1.on = false; R.gyro_p1.err = tostring(err) end
 end
 
 -- 0.9.178-dev3 Ferrystone crash (Nexus bug report, 2026-11-26, 0.9.177: the Ferrystone swaps to the Arisen, then the game crashes). The Ferrystone flow (app.FerrystoneFlowController: activateFlow -> startReal / startDirection

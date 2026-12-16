@@ -121,7 +121,7 @@ re.on_frame(function()
         imgui.text(string.format("HP: %.0f / %.0f  |  Speed: %.1f m/s  |  Action: %s", hp, max_hp, state.live_speed_mps, state.last_action_str))
         imgui.text_colored(string.format("[%s] Select   [%s] Go to selection   [Numpad 1-6] Order it   [%s] Warp Arisen here", R.key_label("cycle_pawn"), R.key_label("toggle_possess"), R.key_label("warp_arisen")), 0xFFCCCCCC)
         if coop.active then
-            imgui.text_colored("CO-OP  P1: Arisen (mouse+keyboard)   P2: " .. tostring(state.pawn_name) .. " (controller)", 0xFFCCCCCC)
+            imgui.text_colored("CO-OP  " .. tostring(state.pawn_name) .. ": player " .. R.person(R.main_seat()) .. "   Arisen: player " .. R.person(3 - R.main_seat()), 0xFFCCCCCC)
         else
         imgui.text_colored(state.arisen_stay and "Arisen: WAITING  (Come = follow)" or "Arisen: FOLLOWING  (Wait = stay)", 0xFFCCCCCC)
         imgui.text_colored("Selection: " .. tostring(R.sel_name or "the Arisen"), 0xFF30D0FF)
@@ -238,6 +238,15 @@ re.on_frame(function()
             local pushed = false
             -- not on the frames right after loading: the font atlas is rebuilt first
             if R.sel_font and now - (R.sel_font_t or now) > 0.5 then pushed = pcall(imgui.push_font, R.sel_font) end
+            -- 0.9.180-dev21 (screenshots of 3 and 4 views: the line ran across two players' views): in split screen it is
+            -- centred in player 1's view, a little over its bottom edge
+            local p1v = R.views_now and R.view_of and R.view_of(R.views_now(), 1)
+            if p1v and p1v.w and p1v.w > 0 and p1v.w * p1v.h < hw * hh * 0.95 then
+                local txt, tw = note or ("Selected:  " .. tostring(R.sel_label)), 0
+                pcall(function() local sz = imgui.calc_text_size(txt); tw = sz and sz.x or 0 end)
+                if tw <= 0 then tw = #txt * px * 0.5 end
+                x, y = p1v.x + math.max(4, (p1v.w - tw) * 0.5), p1v.y + p1v.h * 0.93
+            end
             if pushed then y = y - px * 0.45 end
             local okd = pcall(draw.text, note or ("Selected:  " .. tostring(R.sel_label)), x, y, (a << 24) | (note and 0xFFFFFF or 0x30D0FF))
             if pushed then pcall(imgui.pop_font) end
@@ -249,6 +258,9 @@ re.on_frame(function()
     if cfg.hint_controls and R.hint then
         pcall(function()
             local now = os.clock()
+            -- the player whose button it is (R.hint_tick; dev54: with player 2 on the Arisen player 1's pawn's line stood in player 2's view)
+            local hv = R.views_now and R.view_of and R.view_of(R.views_now(), R.hint_seat or 1)
+            if hv and hv.w and hv.h and hv.w > 0 then R.hint_split(hv) return end
             local px = math.floor(hh * (cfg.sel_label_size or 0.014) + 0.5)
             if px ~= R.sel_font_px then
                 R.sel_font_px, R.sel_font = px, nil
@@ -293,6 +305,10 @@ re.on_frame(function()
         local okc, errc = pcall(R.cs_draw, hh)
         if not okc then R.cs.err = tostring(errc) end
     end
+    if state.active and R.ma_draw and R.ma.err < 20 then -- 0.9.180-dev47: player 2's Magick Archer Arisen
+        local okm, errm = pcall(R.ma_draw)
+        if not okm then R.ma.err = R.ma.err + 1; R.ma.last_err = tostring(errm) end
+    end
     if R.ping and R.ping.pos then
         pcall(function()
             local sp = draw.world_to_screen(Vector3f.new(R.ping.pos[1], R.ping.pos[2], R.ping.pos[3]))
@@ -315,7 +331,24 @@ re.on_frame(function()
         -- lower-middle spot is only the fallback when the object is off screen.
         local ix, iy = hx + hw * 0.5 - 110, hy + hh * 0.62
         local ipos = R.int_pos or (R.int_rev and R.int_rev.pos)
-        if ipos then
+        -- 0.9.180-dev25 (the tester, split screen: no prompt over loot player 2 could pick up): draw.world_to_screen is one
+        -- camera over the whole screen, so in split screen the prompt stood somewhere else. Now the thing's place in the
+        -- view of the player whose pawn it is, kept inside that view; out of sight = the lower middle of that view.
+        local ipn = (coop.active and not (R.cp and R.cp.on and R.cp.arisen_side == 2)) and 2 or 1
+        local iv = R.views_now and R.view_of(R.views_now(), ipn)
+        if iv then
+            ix, iy = iv.x + iv.w * 0.5 - 70, iv.y + iv.h * 0.62
+            local sx, sy
+            if ipos then
+                local oks, a, b = pcall(R.vproj, iv, ipos[1], ipos[2] + 0.35, ipos[3])
+                if oks then sx, sy = a, b end
+            end
+            if sx then
+                ix = math.max(iv.x + 10, math.min(iv.x + iv.w - 220, sx - 70))
+                iy = math.max(iv.y + 10, math.min(iv.y + iv.h - 60, sy - 30))
+            end
+            R.int_view_at = { ix, iy }
+        elseif ipos then
             local oksp, sp = pcall(draw.world_to_screen, Vector3f.new(ipos[1], ipos[2] + 0.35, ipos[3]))
             if oksp and sp then
                 local ds = imgui.get_display_size()
@@ -326,18 +359,7 @@ re.on_frame(function()
         if R.int_wake and R.int_wake_kind == "Revive" and (cfg.pawn_revive_hold or 0) > 0 then
             pcall(function()
                 local k = hh / 2160.0
-                local cx, cy = ix - 34.0 * k, iy + 22.0 * k
-                local r1, r0 = 24.0 * k, 16.0 * k
-                local N = 48
-                local prog = R.rev_prog or 0.0
-                for i = 0, N - 1 do
-                    local a0 = (i / N) * 2 * math.pi - math.pi / 2
-                    local a1 = ((i + 1) / N) * 2 * math.pi - math.pi / 2
-                    local c0, s0, c1, s1 = math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)
-                    local col = ((i + 0.5) / N <= prog) and 0xFFF0F0F0 or 0x70000000
-                    draw.filled_quad(cx + c0 * r0, cy + s0 * r0, cx + c0 * r1, cy + s0 * r1,
-                                     cx + c1 * r1, cy + s1 * r1, cx + c1 * r0, cy + s1 * r0, col)
-                end
+                R.hold_ring(ix - 34.0 * k, iy + 22.0 * k, k, R.rev_prog or 0.0)
             end)
         end
         imgui.set_next_window_pos(Vector2f.new(ix, iy), 1)
@@ -352,17 +374,17 @@ re.on_frame(function()
         local p1kb = pn == 1 and R.p1_kb_now and R.p1_kb_now()
         if p1kb then btn = "[" .. tostring(R.kb_key and R.kb_key("Interact") or "F") .. "]" end
         if not p1kb and (pn == 2 or not (R.p1_on_kb and R.p1_on_kb() and not coop.active)) then
-            local t = R.btn_text(R.bind_mask("Interact"))
+            local t = R.btn_text(R.bind_mask("Interact") or 0x80)
             if t then
-                local okl, gl = pcall(R.pad_label, "[" .. t .. "]", pn == 2 and R.dev_style(R.tp.p2) or R.pad_style())
-                if okl and gl and (pn == 2 or R.pad_style() and (R.pad_kind or 0) > 0) then btn = tostring(gl) end
+                local okl, gl = pcall(R.pad_label, "[" .. t .. "]", R.dev_style(pn == 2 and R.tp.p2 or (pn == 1 and R.tp.p1) or nil))
+                if okl and gl and (pn == 2 or coop.active or (R.cp and R.cp.on) or R.pad_style() and (R.pad_kind or 0) > 0) then btn = tostring(gl) end
             end
         end
         local what = R.int_wake and (((R.int_wake_kind == "Revive" and (cfg.pawn_revive_hold or 0) > 0) and "Hold: Revive" or tostring(R.int_wake_kind or "Wake")) .. " " .. tostring(R.int_wake_name))
             or (R.int_obj and R.int_label_for(R.int_name, R.int_dead, R.int_item))
             or (R.int_rev and R.rev_npc_label and R.rev_npc_label())
             or ""
-        imgui.text_colored(string.format("%s%s  %s", coop.active and ("P" .. pn .. "  ") or "", btn, what), (okc and pcol) or 0xFF66FFFF)
+        imgui.text_colored(string.format("%s%s  %s", coop.active and (R.cp_label(pn) .. "  ") or "", btn, what), (okc and pcol) or 0xFF66FFFF)
         imgui.end_window()
     end
 
@@ -508,7 +530,12 @@ re.on_frame(function()
     else
         local sel_name = "selected pawn"
         for _, e in ipairs(party) do if e.idx == cfg.selected_pawn_idx then sel_name = e.name end end
-        if imgui.button("Start couch co-op: controller plays " .. sel_name .. " [Ctrl+F6]") then
+        if R.jw then -- dev38
+            imgui.text_colored("Co-op: waiting for player 2 (" .. (R.jw.key and "press a button" or "hold L3 + R3") .. " on their controller)", YELLOW)
+            if imgui.button("Cancel [Ctrl+F6]") then enqueue_game_thread("UI coop cancel", function() R.join_wait_end() end) end
+        elseif state.active and cfg.coop_start_keep ~= false and cfg.coop_any and cfg.coop_pad_join then
+            if imgui.button("Start couch co-op: you keep " .. tostring(state.pawn_name) .. " [Ctrl+F6]") then enqueue_game_thread("UI coop start", function() S.coop_toggle(false) end) end
+        elseif imgui.button("Start couch co-op: controller plays " .. sel_name .. " [Ctrl+F6]") then
             enqueue_game_thread("UI coop start", function() coop_start(cfg.selected_pawn_idx) end)
         end
     end
@@ -662,6 +689,7 @@ re.on_frame(function()
     imgui.spacing()
     cb("Two controllers: player 1 plays on one too (a second controller joins by holding L3 + R3)", "coop_two_pads")
     cb("Any combination: each player can take any free character, the Arisen included", "coop_any")
+    cb("A player whose pawn goes down keeps them until somebody revives them (off: co-op ends)", "coop_stay_on_down")
     if cfg.coop_any then cb("   The Arisen cannot die while player 2 plays him", "coop_p2_arisen_no_death") end
     imgui.spacing()
     do -- the Arisen while you play a pawn: one choice for the two brain switches
@@ -728,8 +756,10 @@ re.on_frame(function()
             local c4, v4 = imgui.combo("      Item lines", cfg.card_items or 1, { "Always", "When the D-pad is used or an item runs low", "Never" })
             if c4 then cfg.card_items = v4; save_cfg() end
         end
-        local c6, v6 = imgui.combo("   Co-op players' D-pad (no button held)", ((cfg.coop_dpad_orders or 2) == 2) and 2 or 1, { "Does nothing", "Orders the AI pawns (they answer aloud; Come calls them to the Arisen)" })
+        local c6, v6 = imgui.combo("   Co-op players' D-pad (no button held)", ((cfg.coop_dpad_orders or 2) == 2) and 2 or 1, { "Does nothing", "Orders the AI pawns (hold up: explore, hold down: high five)" })
         if c6 then cfg.coop_dpad_orders = v6; save_cfg() end
+        chg, cfg.order_around = imgui.checkbox("   Orders act around the player who gives them (off: around the Arisen)", cfg.order_around ~= false)
+        if chg then save_cfg() end
         chg, cfg.coop_pad_names = imgui.combo("   Button names in the skill list", cfg.coop_pad_names or 1, { "Auto (from the controller)", "PlayStation", "Xbox" })
         if chg then save_cfg() end
         cb("Aiming for every player (R3 keeps a target, a quick right-stick flick moves to the next)", "coop_aim")
@@ -784,6 +814,7 @@ re.on_frame(function()
             local c1, v1 = choose("   Cards (each in its player's own view)", cfg.card_layout_split or 1,
                 { "At the side|At the side of each view, off the character", "Bottom middle|At the bottom middle of each view" }, "cardsplit")
             if c1 then cfg.card_layout_split = v1; save_cfg() end
+            if (cfg.card_layout_split or 1) == 1 then cb("   Looks like the game's own palette, in the same place (off: a card with a title)", "card_native") end
             cb("   Player 1 keeps the game's own HUD (they have a view of their own)", "card_p1_split_native")
         end
         if cfg.coop_aim then cb("   Target markers (off: each player sees their own target in their view anyway)", "coop_aim_markers_split") end
@@ -796,7 +827,7 @@ re.on_frame(function()
             for i, id in ipairs(R.COLOR_ORDER) do names[i] = R.ta_colors[id][1]; pos_of[id] = i end
             local top = math.max(4, (R.np_count and R.np_count() or 0) + 2)
             for n = 1, top do
-                local c, v = imgui.combo("Player " .. n .. "##pcol" .. n, pos_of[R.player_color(n)] or 1, names)
+                local c, v = imgui.combo("Player " .. n .. "##pcol" .. n, pos_of[R.person_color(n)] or 1, names)
                 v = R.COLOR_ORDER[v]
                 if c and v and R.ta_colors[v] then R.set_player_color(n, v); save_cfg(); coop.status_key = nil; coop.tgt_status_due = true end -- rewrite DPC_coop.json next frame (Camera Distance)
                 imgui.same_line()
@@ -846,6 +877,7 @@ re.on_frame(function()
             enqueue_game_thread("UI toggle native_hud_skill_hook", function() apply_native_hud_skills(cfg.native_hud_skill_hook) end)
         end
         cb("Red low-health screen edge follows the pawn you control", "possess_danger_pawn")
+        cb("A played pawn shakes off grabs, steers jumps, throws and counters as the Arisen does", "solo_parity")
         cb("A played Mage / Sorcerer turns with the camera while his spell fires (as the Arisen)", "pawn_spell_turn")
         cb("   ... and through the chant, from the press", "pawn_chant_turn")
         cb("   ... and cut the chant's opening turn short once he faces the camera", "pawn_chant_cut")
@@ -1175,6 +1207,10 @@ re.on_frame(function()
         if chg then save_cfg() end
         chg, cfg.arisen_brain_skill_clear = imgui.checkbox("Brain: casters finish the bolt before a skill", cfg.arisen_brain_skill_clear ~= false)
         if chg then save_cfg() end
+        chg, cfg.arisen_brain_aimed = imgui.checkbox("Brain: bow users aim their skills at the target", cfg.arisen_brain_aimed ~= false)
+        if chg then save_cfg() end
+        chg, cfg.arisen_brain_defend = imgui.checkbox("Brain: guard, dodge or step out of enemy attacks", cfg.arisen_brain_defend ~= false)
+        if chg then save_cfg() end
         chg, cfg.arisen_brain_ground_body = imgui.checkbox("Brain: ground spells aim at the body", cfg.arisen_brain_ground_body ~= false)
         if chg then save_cfg() end
         chg, cfg.arisen_brain_cast_lock = imgui.checkbox("Brain: keep the lock-on while casting", cfg.arisen_brain_cast_lock ~= false)
@@ -1236,6 +1272,12 @@ re.on_frame(function()
         if c1 or c2 or c3 or c4 or c5 or c6 or c7 then save_cfg() end
         chg, cfg.arisen_own_lockon = imgui.checkbox("Give the Arisen his own lock-on while a pawn is played", cfg.arisen_own_lockon)
         if chg then save_cfg() end
+        chg, cfg.split_game_target = imgui.checkbox("Split screen: targets are the game's own, from each player's view (off: the shared screen's targets)", cfg.split_game_target ~= false)
+        if chg then save_cfg() end
+        chg, cfg.split_p1_keeps_camera = imgui.checkbox("Split screen: player 2's Arisen aiming or climbing does not move player 1's camera", cfg.split_p1_keeps_camera ~= false)
+        if chg then save_cfg() end
+        chg, cfg.split_bow_rings = imgui.checkbox("Split screen: Magick Archer rings in player 2's view when they play the Arisen", cfg.split_bow_rings ~= false)
+        if chg then save_cfg() end
         chg, cfg.arisen_brain_lock = imgui.checkbox("Lock his lock-on onto the brain's target (needed for hits and skills)", cfg.arisen_brain_lock)
         if chg then save_cfg() end
         chg, cfg.arisen_brain_keep_hud_redirect = imgui.checkbox("Keep HUD job/skill redirect while the brain runs (may break his archery)", cfg.arisen_brain_keep_hud_redirect)
@@ -1249,6 +1291,9 @@ re.on_frame(function()
         if chg then save_cfg() end
         chg, cfg.pawn_sprint_stamina = imgui.checkbox("A possessed pawn pays stamina for sprinting, like the Arisen", cfg.pawn_sprint_stamina ~= false)
         if chg then save_cfg() end
+        chg, cfg.pawn_grab_as_player = imgui.checkbox("A possessed pawn's grab is a grab, as the Arisen's (not always a pin-down)", cfg.pawn_grab_as_player ~= false)
+        if chg then save_cfg() end
+        if R.grab and R.grab.played > 0 then imgui.text(string.format("   grabs checked as the player: %d (last: %s)", R.grab.played, tostring(R.grab.last))) end
         chg, cfg.pawn_stamina_as_arisen = imgui.checkbox("A possessed pawn's stamina costs (sprint, jump, skills) follow the Arisen's rules", cfg.pawn_stamina_as_arisen ~= false)
         if chg then save_cfg() end
         chg, cfg.pawn_dash_jump = imgui.checkbox("A possessed pawn's sprint-jump is the Arisen's flying leap", cfg.pawn_dash_jump ~= false)
@@ -1407,7 +1452,9 @@ re.on_frame(function()
         if pushed then pcall(imgui.pop_font) end
     end)
 end)
+re.on_frame(function() if R.got_tick then local ok, e = pcall(R.got_tick); if not ok then R.got.err = tostring(e); R.got.q = {} end end end)
 re.on_frame(function() if R.cards_flush then local ok, e = pcall(R.cards_flush); if not ok then R.cards_err = tostring(e) end end end)
+re.on_frame(function() if R.prompts_draw then local ok, e = pcall(R.prompts_draw); if not ok then R.prompts_err = tostring(e) end end end)
 
 log_msg("DirectPawnControl v" .. VERSION .. " loaded (Default: Safe Mode 2). Press F6 to possess Main Pawn.")
 coop_write_status() -- v0.9: CameraDistance polls this file; make sure it exists (inactive) from the start

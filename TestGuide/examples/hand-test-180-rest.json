@@ -1,0 +1,252 @@
+{
+ "id": "hand-test-180-rest-4",
+ "title": "Hand test for 0.9.180, the rest: the AI Archer, then two controllers",
+ "intro": "About 15 min, two controllers. Test monsters can't die. Something wrong? Press Home right then, it saves the last 30 seconds. End starts step 1, and moves on after each step.",
+ "requires": {
+  "DirectPawnControl": "0.9.180",
+  "TestGuide": "2.7"
+ },
+ "record": {
+  "hz": 5,
+  "out": "test_guide/result_hand-test-180-rest-4.json",
+  "show": [
+   "ver",
+   "who",
+   "ai",
+   "nosave"
+  ],
+  "probes": {
+   "ver": "local A=_G.DPC_API; local V=_G.DPC_SplitScreen; return (A and A.dpc_version or 'no API')..' / split '..tostring(V and V.version)",
+   "who": "local S=require('DirectPawnControl/shared'); local R=S.R; local c=R.cp; if not (c and c.on) then return 'co-op off, '..(S.state.active and 'on a pawn' or 'on the Arisen') end; local function n(x) return x=='arisen' and 'Arisen' or ('pawn '..tostring(x)) end; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k..' players: P1 '..n(c.char[1])..', P2 '..n(c.char[2])..(c.ar2 and ', Arisen on another player' or '')",
+   "ai": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; if not (b and b.def and b.aim) then return 'NOT LOADED: press Reset Scripts' end; return 'loaded, aimed frames '..b.aim.n..', attacks seen '..b.def.hits..', guards '..b.def.guards..', dodges '..b.def.dodges..', stepped out '..b.def.escapes",
+   "ai_aim": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.aim.n or -1",
+   "ai_err": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.aim and b.def and (b.aim.err + b.def.err) or -1",
+   "split": "local V=_G.DPC_SplitScreen; return V and V.active==true",
+   "orders": "local S=require('DirectPawnControl/shared'); local R=S.R; local l=R.dord_last; return tostring(R.dord_n or 0)..' orders, last '..(l and (tostring(l.who)..' '..l.name) or '-')",
+   "order_n": "local S=require('DirectPawnControl/shared'); local R=S.R; return R.dord_n or 0",
+   "guards": "local S=require('DirectPawnControl/shared'); local R=S.R; local b=S.brain; return b and b.def and b.def.guards or 0",
+   "npl": "local S=require('DirectPawnControl/shared'); local R=S.R; local k=0; for _ in pairs(R.players()) do k=k+1 end; return k",
+   "errs": "local V=_G.DPC_SplitScreen; local S=require('DirectPawnControl/shared'); local R=S.R; return (V and V.st and V.st.errors or 0) + (R.sb.err or 0)",
+   "nosave": "return sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')==true",
+   "hands": "local c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer'); return c:call('get_RightWeaponID')~=0 and c:call('get_LeftWeaponID')~=0",
+   "presses": "return table.concat(HTL or {}, ' || ')",
+   "gyro_p1": "local g=require('DirectPawnControl/shared').R.gyro_p1; return g and (tostring(g.on)..' '..g.n..' '..tostring(g.err)) or 'old build'",
+   "eye": "local b=require('DirectPawnControl/shared').brain; local e=b and b.eye; return e and e.n or -1",
+   "eye_err": "local b=require('DirectPawnControl/shared').brain; local e=b and b.eye; return e and (e.err..' '..tostring(e.last_err)) or 'old build'"
+  }
+ },
+ "steps": [
+  {
+   "wait": true,
+   "text": "1/8 THE AI ARISEN'S ARROWS. One player, on the main pawn. The Arisen turns into an Archer: wait until you SEE the bow, then let him fight the wolves for about a minute. Do his skill arrows fly to the wolves now, not into the ground? Your own picture must stay calm, no flicker. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 4,
+     "count": 3,
+     "dist": 20,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "expect": [
+    {
+     "probe": "nosave",
+     "agg": "all",
+     "op": "==",
+     "value": true,
+     "label": "saving is off"
+    },
+    {
+     "probe": "ai_err",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "the AI Arisen runs without errors"
+    },
+    {
+     "probe": "ai_aim",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "he aimed"
+    },
+    {
+     "probe": "hands",
+     "agg": "last",
+     "op": "==",
+     "value": true,
+     "label": "bow and arrow are in his hands"
+    },
+    {
+     "probe": "eye",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "the arrow fix is loaded and used"
+    },
+    {
+     "probe": "eye_err",
+     "agg": "last",
+     "op": "==",
+     "value": "0 nil",
+     "label": "the arrow fix runs without errors"
+    }
+   ],
+   "each_frame": "if HTJ=='a' then return end\nif sdk.get_managed_singleton('app.MainFlowManager'):call('get_IsSaveDisableByPlayer')~=true then return end\nlocal c=sdk.get_managed_singleton('app.CharacterManager'):call('get_ManualPlayer') if not c then return end\nlocal h,now=c:call('get_Human'),os.clock()\nif now<(HTN or 0) then return end\nHTN=now+2.0\nif h:call('get_JobContext').CurrentJob~=2 then h:get_field('<JobChanger>k__BackingField'):call('requestChangeJob(app.Character.JobEnum)',2) return end\nlocal r,l=c:call('get_RightWeaponID'),c:call('get_LeftWeaponID')\nlocal im=sdk.get_managed_singleton('app.ItemManager') HTS=HTS or {}\nfor _,w in ipairs({2878730839}) do if r~=w and l~=w then\n HTS[w]=(HTS[w] or 0)+1\n if HTS[w]==1 then local d=im:call('getItemData(app.WeaponID)',w) if d then c:call('setEquipItemStorage(app.ItemCommonParam)',d) end\n else im:call('setWeaponModel(app.Character, app.WeaponID, app.WeaponID, System.Boolean, System.Boolean, System.Boolean)',c,0,w,false,false,false) end\n return end end\nHTJ='a' HTS=nil"
+  },
+  {
+   "wait": true,
+   "text": "2/8 PLAYER 2 JOINS. First take the Archer pawn. Then player 2 holds L3 + R3 on controller 2 and gets the Arisen. Does the screen split, and does each controller move only its own character and camera? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "split",
+     "agg": "last",
+     "op": "==",
+     "value": true,
+     "label": "split screen is on"
+    },
+    {
+     "probe": "npl",
+     "agg": "last",
+     "op": ">=",
+     "value": 2,
+     "label": "two players"
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  },
+  {
+   "wait": true,
+   "text": "3/8 BOWS AND GYRO. Both hold R1 and shoot the ogre. Does each player have their own crosshair, closing as the bow is drawn? Tilt each controller: does it turn only that player's view, at the speed you know from playing alone? Then player 2: hold L1, press Square, Triangle, Cross, Circle, one by one, then the same with R1. Is each the skill the list shows? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 22,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)",
+   "expect": [
+    {
+     "probe": "gyro_p1",
+     "agg": "last",
+     "op": "!=",
+     "value": "old build",
+     "label": "the gyro fix is loaded"
+    }
+   ]
+  },
+  {
+   "wait": true,
+   "text": "4/8 RUMBLE. Same ogre. Player 1 attacks and gets hit, then player 2. Does only that player's controller rumble, and as strongly as when playing alone? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 8,
+     "count": 1,
+     "dist": 15,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  },
+  {
+   "wait": true,
+   "text": "5/8 SKILLS. Player 1 takes the main pawn. Both use every skill. Does each button list light up only for its own player, and do hits go where that player looks? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    },
+    {
+     "cmd": "spawn",
+     "enemy": 1,
+     "count": 4,
+     "dist": 14,
+     "angle": 0,
+     "still": false,
+     "tough": true
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  },
+  {
+   "wait": true,
+   "text": "6/8 ORDERS. Player 2 next to a pawn: hold D-pad down for a high five. Then tap up (Go), down (To me), left (Help), right (Wait). Does the right word light up in player 2's view, and do the pawns react? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "order_n",
+     "agg": "max",
+     "op": ">",
+     "value": 0,
+     "label": "orders arrived"
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  },
+  {
+   "wait": true,
+   "text": "7/8 FAR APART AND MENUS. Run more than 100 m apart: violet edges and an arrow, nobody is pulled back. Then player 1 opens and closes the map. Does the split come back right? End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "errs",
+     "agg": "last",
+     "op": "==",
+     "value": 0,
+     "label": "no split screen errors"
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  },
+  {
+   "wait": true,
+   "text": "8/8 BACK TO ONE PLAYER. Player 2 holds L3 + R3 for 3 seconds. Does the picture, rumble and gyro feel like the normal game again? Then tell Claude which step numbers looked wrong. Don't save: Claude closes the game. End.",
+   "cmds": [
+    {
+     "cmd": "despawn"
+    }
+   ],
+   "expect": [
+    {
+     "probe": "split",
+     "agg": "last",
+     "op": "==",
+     "value": false,
+     "label": "split screen is off"
+    }
+   ],
+   "each_frame": "pcall(function()\nlocal S=require('DirectPawnControl/shared') local R=S.R local now=os.clock() HTW=HTW or {} HTL=HTL or {}\nfor seat,ch in pairs(R.players()) do\n local inp=ch:call('get_Input') local f=inp and inp:get_field('ButtonOnFlags') or 0 local w=HTW[seat] or {p=0} HTW[seat]=w\n local new=f&~w.p w.p=f local slot\n for n,b in ipairs({7,8,9,10,27,61}) do if new&(1<<b)~=0 then slot=n end end\n local function done() if w.a then HTN2=(HTN2 or 0)+1 HTL[#HTL+1]=HTN2..' '..w.a..' fired='..table.concat(w.nodes,',') if #HTL>6 then table.remove(HTL,1) end w.a=nil end end\n if slot then done()\n  local d=R.gyro_dev(seat) local hu=ch:call('get_Human') local j=S.get_job(hu,ch) local sc=S.get_skill_ctx(hu)\n  local q=S.in_internal_query S.in_internal_query=true local okk,id=pcall(function() return sc:call('getSkillID',j,slot-1) end) S.in_internal_query=q\n  local k=R.kg_want[seat] and R.kg_want[seat].s.kg local e=k and k.sk[slot] and k[k.sk[slot]]\n  w.a=string.format('seat%d job%d pad=%x slot%d id=%s list=%s',seat,j,d and d:call('get_Button') or 0,slot,tostring(okk and id),e and e.text or '-') w.nodes={} w.t=now w.seen={}\n end\n if w.a then\n  local a,b=S.node_names(ch) for _,n in ipairs({a or '',b or ''}) do n=tostring(n):match('[^.]*$') or '' if n~='' and not w.seen[n] then w.seen[n]=true w.nodes[#w.nodes+1]=n end end\n  if now-w.t>0.9 then done() end\n end\nend end)"
+  }
+ ]
+}

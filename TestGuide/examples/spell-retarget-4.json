@@ -1,7 +1,7 @@
 {
  "id": "spell-retarget-4",
  "title": "Moving the spell ring while chanting: record + fix (dev16)",
- "intro": "About 5 min. Your Sorcerer Arisen and a caster pawn (the Mage pawn or the Sorcerer pawn). Co-op off. Spawns three still goblins, removes them at the end. The fix switch is not saved.",
+ "intro": "About 5 min. Your Sorcerer Arisen and a caster pawn. Co-op off. Spawns three still goblins, removes them at the end. The fix switch is not saved.",
  "requires": {
   "DirectPawnControl": "0.9.179-dev16",
   "TestGuide": "2.7"

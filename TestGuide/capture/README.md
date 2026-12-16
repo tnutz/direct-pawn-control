@@ -63,7 +63,11 @@ you like; nothing in it deletes or rewrites a recording.
 6. **Render video** writes `out\final.mp4` and a small `out\proxy.mp4` from the current edit. `make_video.bat`
    does steps 2 and 6 without the page.
 
-7. **Another video** is another shot list: the menu at the top of the desk starts a new one and opens the others.
+7. **Stills and GIFs for the Nexus page:** `tools\stills.py` cuts candidate stills and GIF loops from the takes in
+   the cut and makes the picked ones page-ready; shot list `shots_nexus-page-1.json`. The whole loop is in
+   `DirectPawnControl/nexus/page-v2/README.md`.
+
+8. **Another video** is another shot list: the menu at the top of the desk starts a new one and opens the others.
    The list you leave is kept in `lists\` with its edit. The recordings and the take log are shared by all lists.
 
 ## Events: what happened in each take (CaptureGuide 1.2)

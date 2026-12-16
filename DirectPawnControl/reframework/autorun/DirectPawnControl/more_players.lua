@@ -11,7 +11,8 @@ local coop_pad_values, coop_write_status = S.coop_pad_values, S.coop_write_statu
 -- Each extra player is a slot shaped like R.s2 (same start / stop / tick / drive code, the slot passed in) with its
 -- own claimed controller. Design: claude/dpc-coop-n.md. Joins with L3 + R3 held 1.5 s on an unclaimed controller
 -- while co-op runs on two controllers; the take-control combination goes to the next free pawn; L3 + R3 held 3 s
--- leaves. Pawns only for now (the Arisen's driver needs player 1 on a pawn and takes one source).
+-- leaves. The Arisen's driver has one place beside player 1's (seat 2): a player 3+ who wants him trades seats with
+-- whoever is there (R.np_take_arisen, 0.9.180-dev51).
 R.np = { slots = {}, log = {}, pool = {} }
 -- the characters players 3+ can take: the party (an extra-pawn mod that grows the party is included by the game's own
 -- list) and characters other mods offer through DPC_API.add_character (index 100 and up)
@@ -37,9 +38,35 @@ R.np_event = function(t)
     L[#L + 1] = string.format("%.2f %s", os.clock(), t)
     if #L > 30 then table.remove(L, 1) end
 end
+-- 0.9.180-dev21: a pawn that leaves the party renumbers the rest (test_gone.py: pawn 1 went; pawn 2 became 1 while
+-- player 2 still held her as 2, and player 4 was given her as well). The holders' numbers are read again by character.
+R.idx_sync = function()
+    local now_idx = {}
+    for _, e in ipairs(R.party_all()) do
+        pcall(function() now_idx[e.chara:get_address()] = e.idx end)
+    end
+    local moved = {}
+    local function upd(h, key, ch)
+        local n = ch and now_idx[ch:get_address()]
+        if n and h[key] ~= n then
+            if h[key] ~= nil then moved[h[key]] = n end
+            h[key] = n
+        end
+    end
+    if state.active then upd(state, "pawn_idx", state.pawn_chara) end
+    if R.s2.active then upd(R.s2, "idx", R.s2.chara) end
+    for _, sl in pairs(R.np.slots) do if sl.active then upd(sl, "idx", sl.chara) end end
+    if next(moved) then
+        if coop.active and moved[coop.pawn_idx] then coop.pawn_idx = moved[coop.pawn_idx] end
+        local c = R.cp and R.cp.char
+        if c then for i = 1, 2 do if moved[c[i]] then c[i] = moved[c[i]] end end end
+        R.np_event("party renumbered")
+    end
+end
 -- who plays pawn idx (any player but the slot given): a player number, or nil
 R.held_by = function(idx, except)
     if idx == nil then return nil end
+    pcall(R.idx_sync)
     if state.active and state.pawn_idx == idx then
         return (coop.active and not (R.cp and R.cp.on and R.cp.arisen_side == 2)) and 2 or 1
     end
@@ -79,21 +106,32 @@ R.np_join = function(d)
         return false
     end
     local idx = R.np_free_pawn(nil, nil)
+    if not idx and R.np_arisen_free() then -- dev51: every pawn is played, the Arisen is not
+        local sn = { player = n, dev = d:get_address(), active = false, hooked = true, latch = {}, errors = 0, frames = 0 }
+        R.np.slots[n] = sn
+        local who = R.person(n)
+        if R.np_take_arisen(n) then
+            log_msg("Co-op: player " .. who .. " joined on the Arisen")
+            if R.api_fire then pcall(R.api_fire, "player_join", { player = R.seat_of(who), name = "the Arisen" }) end
+            return true
+        end
+        R.np.slots[n] = nil
+    end
     if not idx then
-        R.note = { text = "Co-op: no free character for player " .. n, t_end = os.clock() + 3.0 }
+        R.note = { text = "Co-op: no free character for player " .. R.person(n), t_end = os.clock() + 3.0 }
         return false
     end
     local sl = { player = n, dev = d:get_address(), active = false, hooked = true, latch = {}, errors = 0, frames = 0 }
     R.np.slots[n] = sl
     if not R.s2_start(idx, sl) then
         R.np.slots[n] = nil
-        R.note = { text = "Co-op: player " .. n .. " could not take a character", t_end = os.clock() + 3.0 }
+        R.note = { text = "Co-op: player " .. R.person(n) .. " could not take a character", t_end = os.clock() + 3.0 }
         return false
     end
     sl.wait_release = true
-    R.np_event(string.format("player %d joined (%X) on %s", n, sl.dev & 0xFFFFFF, tostring(sl.name)))
-    R.note = { text = "Co-op: player " .. n .. " joined, plays " .. tostring(sl.name), t_end = os.clock() + 4.0 }
-    log_msg("Co-op: player " .. n .. " joined on " .. tostring(sl.name))
+    R.np_event(string.format("player %d joined (%X) on %s", R.person(n), sl.dev & 0xFFFFFF, tostring(sl.name)))
+    R.note = { text = "Co-op: player " .. R.person(n) .. " joined, plays " .. tostring(sl.name), t_end = os.clock() + 4.0 }
+    log_msg("Co-op: player " .. R.person(n) .. " joined on " .. tostring(sl.name))
     if R.api_fire then pcall(R.api_fire, "player_join", { player = n, name = sl.name }) end
     pcall(coop_write_status)
     return true
@@ -108,19 +146,105 @@ R.np_leave = function(n, why)
         R.leave_glow(sl.chara) -- dev38: show who left
     end
     if sl.active then pcall(R.s2_stop, why or "left", sl) end
+    if why == "held L3 + R3" then R.tp.left_dev = sl.dev end
     R.np.slots[n] = nil
-    R.np_event("player " .. n .. " left (" .. tostring(why) .. ")")
-    log_msg("Co-op: player " .. n .. " left (" .. tostring(why) .. ")")
+    R.np_event("player " .. R.person(n) .. " left (" .. tostring(why) .. ")")
+    log_msg("Co-op: player " .. R.person(n) .. " left (" .. tostring(why) .. ")")
     if R.api_fire then pcall(R.api_fire, "player_leave", { player = n, reason = tostring(why or "") }) end
     pcall(coop_write_status)
 end
 R.np_end = function(why)
     for n in pairs(R.np.slots) do R.np_leave(n, why) end
 end
+-- 0.9.180-dev51: the Arisen is nobody's: players 1 and 2 are both on pawns
+R.np_arisen_free = function()
+    local c = R.cp
+    return c.on and not c.busy and cfg.coop_any and c.mode == "pawns" and not c.ar2 and state.active and R.s2.active
+        and type(c.char[1]) == "number" and type(c.char[2]) == "number"
+        and state.arisen_chara ~= nil and R.cr_ok(state.arisen_chara) and true or false
+end
+-- seat 2's controller, whichever side of R.tp it is on (as R.cp_dev answers it)
+R.seat2_dev_set = function(dev)
+    local t, c = R.tp, R.cp
+    if c.mode ~= "pawns" and c.arisen_side == 2 then t.p1 = dev else t.p2 = dev end
+    t.p1v, t.p2v, t.p1_prevb = nil, nil, nil
+    pcall(json.dump_file, "DPC_two_pads.json", { p1 = t.p1, p2 = t.p2 })
+end
+-- the person in seat n (3+) takes the Arisen: they trade seats with the person in seat 2, who keeps their own pawn
+R.np_take_arisen = function(n)
+    local sl, c = R.np.slots[n], R.cp
+    if not (sl and sl.dev and R.np_arisen_free()) then return false end
+    local dev2 = R.cp_dev(2)
+    if type(dev2) ~= "number" then return false end -- one controller: there is nobody to trade with
+    -- anyone leaning or sitting stands up first, before anything moves
+    if R.unlean_defer({ { chara = state.arisen_chara, name = "the Arisen" }, { chara = state.pawn_chara, name = state.pawn_name },
+        { chara = R.s2.chara, name = R.s2.name }, { chara = sl.chara, name = sl.name } },
+        function() R.np_take_arisen(n) end, "Player " .. R.person(n) .. " take-over") then return true end
+    local a, y, x = c.char[1], R.s2.idx, sl.active and sl.idx or nil
+    if sl.active then R.s2_stop("next character", sl) end
+    R.s2_stop("seat change")
+    local dev3 = sl.dev
+    R.seat2_dev_set(dev3)
+    sl.dev = dev2
+    R.seats_swap(2, n)
+    sl.pad, sl.pad_cam, sl.pad_lost, sl.await, sl.lost = nil, nil, nil, nil, nil
+    sl.latch, sl.fa, sl.pin, sl.part_sd = {}, nil, nil, nil
+    R.down_trade = true -- dev60: whoever is down stays with their player through the trade (cleared below and each frame)
+    local ok = R.cp_apply({ [1] = a, [2] = "arisen" }, R.cp_label(2) .. " takes the Arisen") and c.on and c.char[2] == "arisen"
+    if not c.on then return false end -- the session ended (nothing could be set up)
+    if not ok then
+        R.seat2_dev_set(dev2)
+        sl.dev = dev3
+        R.seats_swap(2, n)
+        if not R.s2.active and c.char[2] ~= "arisen" then pcall(R.s2_start, y) end
+        if x then pcall(R.s2_start, x, sl) end
+        sl.wait_release = true
+        R.np_event(R.cp_label(n) .. " could not take the Arisen")
+        pcall(coop_write_status)
+        return false
+    end
+    if not R.s2_start(y, sl) then
+        local f = R.np_free_pawn(nil, sl)
+        if f then R.s2_start(f, sl) end
+    end
+    sl.wait_release = true
+    R.note = { text = R.cp_label(2) .. ": the Arisen", t_end = os.clock() + 3.0 }
+    R.np_event(string.format("%s takes the Arisen (trades seats with %s, on %s)", R.cp_label(2), R.cp_label(n), tostring(sl.name)))
+    log_msg(string.format("Co-op: player %d plays the Arisen, player %d stays on %s", R.person(2), R.person(n), tostring(sl.name)))
+    pcall(coop_write_status)
+    return true
+end
+-- the person in seat 2 is not player 2 and leaves: someone of seats 3+ moves up, co-op goes on. false = nobody to move up, or
+-- it is player 2 (who ends co-op, as always)
+R.seat2_leave = function(why)
+    local c = R.cp
+    if not c.on or c.busy or R.person(2) == 2 then return false end
+    local n
+    for k, sl in pairs(R.np.slots) do if sl.dev and (not n or R.person(k) < R.person(n)) then n = k end end
+    if not n then return false end
+    local sl, who = R.np.slots[n], R.person(2)
+    R.tp.left_dev = R.cp_dev(2)
+    local y = sl.active and sl.idx or R.np_free_pawn(nil, sl)
+    if not y then return false end
+    if sl.active then R.s2_stop("seat change", sl) end
+    R.np.slots[n] = nil
+    R.seat2_dev_set(sl.dev)
+    R.seats_swap(2, n)
+    R.np_event("player " .. who .. " left (" .. tostring(why) .. "), " .. R.cp_label(2) .. " moves up")
+    log_msg("Co-op: player " .. who .. " left (" .. tostring(why) .. ")")
+    R.cp_apply({ [1] = c.char[1], [2] = y }, "player " .. who .. " left")
+    R.note = { text = "Co-op: player " .. who .. " left", t_end = os.clock() + 3.0 }
+    if R.api_fire then pcall(R.api_fire, "player_leave", { player = R.seat_of(who), reason = tostring(why or "") }) end
+    pcall(coop_write_status)
+    return true
+end
 R.np_next = function(n)
     local sl = R.np.slots[n]
     if not sl then return false end
     local nxt = R.np_free_pawn(sl.idx, sl)
+    -- dev51: the Arisen comes after the last pawn, as for players 1 and 2
+    if (nxt == nil or sl.idx == nil or nxt <= sl.idx) and R.np_arisen_free() and R.np_take_arisen(n) then return true end
+    if not R.cp.on or R.np.slots[n] ~= sl then return false end
     if nxt == nil or nxt == sl.idx then
         R.note = { text = R.cp_label(n) .. ": nobody else to take", t_end = os.clock() + 2.0 }
         return false
@@ -133,12 +257,34 @@ R.np_next = function(n)
     end
     sl.wait_release = true
     R.note = { text = R.cp_label(n) .. ": " .. tostring(sl.name), t_end = os.clock() + 3.0 }
-    R.np_event("player " .. n .. " -> " .. tostring(sl.name))
+    R.np_event("player " .. R.person(n) .. " -> " .. tostring(sl.name))
     pcall(coop_write_status)
     return true
 end
+-- 0.9.180-dev21: a jump far away (bal9.py: 180 m; a ferrystone is the same kind of move) makes the game build the pawns
+-- again: the old character is gone, the pawn is back a moment later. Player 2 is picked up again by DPC's restart;
+-- players 3+ were left with nobody. Their own pawn is looked for, by name, and after 6 s any free one.
+R.np_await = function(sl, now)
+    local w = sl.await
+    if not w or now < w.next then return end
+    w.next = now + 0.5
+    if now > w.t0 + 60.0 then sl.await = nil; return end
+    local pick
+    for _, e in ipairs(R.party_all()) do
+        if e.name == w.name and not R.held_by(e.idx, sl) and R.cr_ok(e.chara) and not R.chara_gone(e.chara) then pick = e.idx end
+    end
+    if not pick and now > w.t0 + 6.0 then pick = R.np_free_pawn(nil, sl) end
+    if not pick and now > w.t0 + 6.0 and R.np_take_arisen(sl.player) then sl.await = nil; return end -- dev60: only the Arisen is free
+    if pick and R.s2_start(pick, sl) then
+        sl.await, sl.wait_release = nil, true
+        R.np_event("player " .. R.person(sl.player) .. " has a character again: " .. tostring(sl.name))
+        log_msg("Co-op: player " .. R.person(sl.player) .. " plays " .. tostring(sl.name) .. " again (the game had rebuilt the pawn)")
+        pcall(coop_write_status)
+    end
+end
 -- once a frame from R.cp_tick (co-op on): controllers, joins of a lost controller, each slot's tick
 R.np_tick = function()
+    R.down_trade = nil
     if not next(R.np.slots) then return end
     local devs = R.tp_devs()
     local by = {}
@@ -165,8 +311,8 @@ R.np_tick = function()
             sl.pad, sl.pad_cam = { b = 0, lx = 0.0, ly = 0.0 }, nil
             if not sl.pad_lost then
                 sl.pad_lost = now
-                R.np_event("player " .. n .. "'s controller went away")
-                R.note = { text = "Co-op: player " .. n .. "'s controller went away - press a button on it when it is back", t_end = now + 4.0 }
+                R.np_event("player " .. R.person(n) .. "'s controller went away")
+                R.note = { text = "Co-op: player " .. R.person(n) .. "'s controller went away - press a button on it when it is back", t_end = now + 4.0 }
             end
             lost[#lost + 1] = sl
         end
@@ -176,10 +322,13 @@ R.np_tick = function()
                 -- the pawn went down: the next free one, or the player waits without a character
                 local why = sl.lost or "lost"
                 sl.lost = nil
-                local nxt = (why ~= "cutscene") and R.np_free_pawn(sl.idx, sl) or nil
-                if not (nxt and R.s2_start(nxt, sl)) then
+                local nxt = (why ~= "cutscene" and why ~= "pawn gone") and R.np_free_pawn(sl.idx, sl) or nil
+                if why == "pawn gone" then
+                    sl.await = { name = sl.name, t0 = now, next = now + 0.5 }
+                    R.np_event("player " .. n .. ": pawn gone, waiting for " .. tostring(sl.name))
+                elseif not (nxt and R.s2_start(nxt, sl)) then
                     R.np_event("player " .. n .. ": no character (" .. why .. ")")
-                    R.note = { text = "Co-op: player " .. n .. " has no character - press the take-control combination", t_end = now + 3.0 }
+                    R.note = { text = "Co-op: player " .. R.person(n) .. " has no character - press the take-control combination", t_end = now + 3.0 }
                 end
             end
         else
@@ -188,9 +337,11 @@ R.np_tick = function()
             local tm = R.take_mask and R.take_mask() or 0
             if tm ~= 0 and (raw & tm) == tm and ((sl.take_prev or 0) & tm) ~= tm then
                 local nxt = R.np_free_pawn(nil, sl)
-                if nxt and R.s2_start(nxt, sl) then sl.wait_release = true end
+                if nxt and R.s2_start(nxt, sl) then sl.wait_release = true
+                elseif not nxt then R.np_take_arisen(n) end -- dev51
             end
             sl.take_prev = raw
+            if sl.active then sl.await = nil else R.np_await(sl, now) end
         end
     end
     -- a controller that is back under a new address: the oldest lost slot takes the first unclaimed controller used
@@ -205,7 +356,7 @@ R.np_tick = function()
                     local sl = table.remove(lost, 1)
                     sl.dev, sl.pad_lost, sl.wait_release = a, nil, true
                     R.np_event(string.format("player %d's controller is back (%X)", sl.player, a & 0xFFFFFF))
-                    R.note = { text = "Co-op: player " .. sl.player .. "'s controller is back", t_end = now + 3.0 }
+                    R.note = { text = "Co-op: player " .. R.person(sl.player) .. "'s controller is back", t_end = now + 3.0 }
                     if #lost == 0 then break end
                 end
             end
@@ -246,6 +397,7 @@ end
 R.np_aim = function(sl, now)
     local p = sl.pad
     if not (p and cfg.coop_aim) then return end
+    if R.own_view_aim() then sl.pin, sl.r3_prev, sl.r3_t = nil, false, nil; if sl.part_sd then sl.part_sd.hold = nil end; return end -- dev54
     local pv = coop_pad_values()
     local r3, l3 = pv.RStickPush or 0x2000, pv.LStickPush or 0x1000
     local b = p.b or 0
@@ -262,10 +414,10 @@ R.np_aim = function(sl, now)
     if not down and sl.r3_prev and sl.r3_t and now - sl.r3_t < 0.4 and not used then
         if sl.pin then
             sl.pin, sl.tgt_next = nil, 0
-            R.ta_note("Player " .. (sl.player or "?") .. ": automatic target")
+            R.ta_note("Player " .. R.person(sl.player or 0) .. ": automatic target")
         elseif sl.tgt and brain_alive(sl.tgt) then
             sl.pin, sl.tgt_next = sl.tgt, 0
-            R.ta_note("Player " .. (sl.player or "?") .. ": target kept")
+            R.ta_note("Player " .. R.person(sl.player or 0) .. ": target kept")
         end
     end
     sl.r3_prev = down
@@ -279,7 +431,7 @@ R.np_aim = function(sl, now)
     sl.fl_retry = nil
     if d then
         local e = R.np_side(sl, d)
-        if e then sl.pin, sl.tgt_next = e, 0; R.ta_note("Player " .. sl.player .. ": target kept (R3 lets go)")
+        if e then sl.pin, sl.tgt_next = e, 0; R.ta_note("Player " .. R.person(sl.player) .. ": target kept (R3 lets go)")
         elseif (R.side_last_n or 0) == 0 then
             sl.fl_retry, sl.fl_retry_until = d, sl.fl_retry_until and sl.fl_retry_until > now and sl.fl_retry_until or now + 0.3
         end
@@ -324,6 +476,7 @@ R.ar2_tick = function()
         if now - c.ar2_leave_t >= 3.0 then
             c.ar2_leave_t = nil
             R.ar2_src = nil
+            if R.seat2_leave("held L3 + R3") then return end
             R.note = { text = "Co-op: player 2 left", t_end = now + 3.0 }
             R.cp_end("player 2 held L3 + R3")
             return
@@ -356,6 +509,10 @@ R.ar2_tick = function()
     R.ar2_src = { want = on or 0, sx = sx, sy = sy, mag = mag, until_t = now + 0.25, label = "player 2" }
     if state.arisen_chara then
         pcall(R.qi_pad, c, raw, state.arisen_chara, "player 2, the Arisen")
+        -- dev55 (reported: player 3 on the Arisen could not start a high five): the pad map has no orders in it and the game reads only player 1's side, so
+        -- the D-pad of whoever plays the Arisen here gave none at all. The same as on a pawn, in the Arisen's name.
+        c.ar2_do = c.ar2_do or {}
+        pcall(R.dord, c.ar2_do, raw, state.arisen_chara, "player " .. tostring(R.person(2)) .. ", the Arisen")
         if R.ar2_view then pcall(R.card_refresh, R.ar2_view, state.arisen_chara, raw) end
     end
     c.ar2_frames = (c.ar2_frames or 0) + 1
@@ -378,6 +535,7 @@ R.ar2_tick = function()
             local hit = ar:call("get_Hit")
             local omx = hit and hit:call("get_OriginalMaxHp") or 0
             if omx > 0 then v.hp = math.max(0.0, math.min(1.0, (hit:call("get_Hp") or 0) / omx)) end
+            R.states_read(v, ar) -- dev65
             v.bars_t = now
         end)
     end
@@ -434,7 +592,7 @@ R.cp_tick = function()
         local why = R.s2.lost or "lost"
         R.s2.lost = nil
         if why == "cutscene" then R.cp_end("cutscene") return end
-        R.note = { text = "P2's pawn is down", t_end = os.clock() + 3.0 }
+        R.note = { text = R.cp_label(2) .. "'s pawn is down", t_end = os.clock() + 3.0 }
         local nxt
         for _, e in ipairs(get_party()) do
             if e.idx ~= state.pawn_idx and R.cr_ok(e.chara) and (not nxt or e.idx < nxt) then nxt = e.idx end
@@ -479,7 +637,7 @@ re.on_frame(function()
             local x = hx + hw * (cfg.coop_stamina_hud_x or 0.5) - w * 0.5 + side * (w + hw * 0.1)
             local y = hy + hh * (cfg.coop_stamina_hud_y or 0.9) - math.floor((n - 3) / 2) * hh * 0.05
             local ty = y - math.max(16.0, hh * 0.02)
-            local label = "P" .. n .. "  " .. (sl.active and tostring(sl.name or "") or "(no character)") .. (sl.pad_lost and "  - controller lost" or "")
+            local label = R.cp_label(n) .. "  " .. (sl.active and tostring(sl.name or "") or "(no character)") .. (sl.pad_lost and "  - controller lost" or "")
             local cards = cfg.coop_player_card ~= false and cfg.coop_skill_palette -- dev22: the card has the name and the bars
             if not cards or not sl.active or sl.pad_lost then draw.text(label, x, ty, col(sl.pad_lost and 0x5555FF or 0xD8D8D8)) end
             if sl.active and cfg.coop_skill_palette and cfg.coop_np_palette ~= false and R.palette_draw then
@@ -527,7 +685,7 @@ re.on_frame(function()
         end
         draw.filled_rect(x, y, w, h, col(0x000000, 0.55))
         draw.filled_rect(x, y, w * s.st, h, col(0x50B4D2))
-        draw.text("P2  " .. tostring(s.name or ""), x, ty, col(0xD8D8D8))
+        draw.text(R.cp_label(2) .. "  " .. tostring(s.name or ""), x, ty, col(0xD8D8D8))
     end) end
     -- player 2's skill list, the classic co-op palette's look and place (controller buttons only)
     if cfg.coop_skill_palette then

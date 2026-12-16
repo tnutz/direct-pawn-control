@@ -211,7 +211,7 @@ local function native_tick()
     native.frames = native.frames + 1
     if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
     if R.aim_point then R.aim_point() end
-    if R.spell_turn then pcall(R.spell_turn) end -- dev36
+    if R.after_input then R.after_input(state.pawn_chara, pip) end -- dev36
     if ok then return true end
     return false
 end
@@ -315,7 +315,9 @@ R.np_color = function(n) return R.COLOR_ORDER[n] or 1 end -- index into R.ta_col
 -- 0.9.173-dev1: one colour
 -- per player drives their target dot, their join / kept glow and Camera Distance's off-screen marker. Players 1 and 2
 -- keep the marker-colour settings they already had; players 3+ are in cfg.coop_colors["p<n>"].
-R.player_color = function(n)
+-- n = the seat (dev51); the settings window and anything that counts people asks R.person_color
+R.player_color = function(n) return R.person_color(R.person and R.person(n) or n) end
+R.person_color = function(n)
     local v
     if n == 1 then v = cfg.coop_aim_p1_color elseif n == 2 then v = cfg.coop_aim_p2_color
     else v = (cfg.coop_colors or {})["p" .. n] end
@@ -346,6 +348,11 @@ R.ta_p1_target = function()
 end
 R.ta_p2_input = function(btn, pv, srx, sry)
     local a = R.ta
+    if R.own_view_aim() then -- dev54: in split screen the right stick and R3 are the camera's, as alone: they pick no targets
+        a.req, a.pin, a.r3_t, a.fl_t0 = nil, nil, nil, nil
+        R.part.pw.hold = nil
+        return btn
+    end
     local r3 = pv.RStickPush or 0x2000
     local now = os.clock()
     local rx, ry = srx or S.pad_stick_rx or 0.0, sry or S.pad_stick_ry or 0.0 -- dev93: or the stick given (pawns mode)
@@ -593,16 +600,16 @@ R.ta_resolve = function(req, best, bd, cands)
     if req == "toggle" then
         if a.pin then
             a.pin = nil
-            R.ta_note("Player 2: automatic target")
+            R.ta_note("Player " .. R.person(R.main_seat()) .. ": automatic target")
         else
             a.pin = coop.tgt or best
-            if a.pin then R.ta_note("Player 2: target kept") end
+            if a.pin then R.ta_note("Player " .. R.person(R.main_seat()) .. ": target kept") end
         end
     elseif req == "p1" then
         local t = R.ta.p1 or R.ta_p1_target()
         if t and find(t) then
             a.pin = t
-            R.ta_note("Player 2: same target as player 1")
+            R.ta_note("Player " .. R.person(R.main_seat()) .. ": same target as the Arisen's player")
         else
             R.ta_note("Player 1 has no target in range")
         end
@@ -773,8 +780,50 @@ R.free_aim_mark = function(lk, on)
         R.free_aim_locks[a] = nil
     end
 end
+-- 0.9.180-dev22 (reported, split screen: when player 2 casts from very far away, the ring shows on the enemy for a moment; recorded: she stood ~140 m from the griffin, the Arisen ~6 m). The distances in the game's lock-on list
+-- are the Arisen's until a chant runs (R.lkv). The skill press itself searches first (PlayerInputProcessorDetail
+-- .processCustomSkill -> updateLockOn -> findAndSetTarget), so she locked what is near HIM; once measured from her it
+-- was too far and the game let go. So what this search picks for a played character other than the Arisen in split
+-- screen is checked against that character's own distance: past the longest range the game gives the vocation, it is
+-- dropped right there. Same thread as the search (see above). Switch split_lock_own_range; counts R.lfar.
+
+R.lfar = { n = 0, err = 0 }
+R.lfar_range = function(ch)
+    local a, job = ch:get_address(), nil
+    if state.pawn_chara and a == state.pawn_chara:get_address() then job = state.pawn_job
+    elseif R.s2 and R.s2.active and R.s2.chara and a == R.s2.chara:get_address() then job = R.s2.job
+    else
+        for _, sl in pairs(R.np and R.np.slots or {}) do
+            if sl.active and sl.chara and a == sl.chara:get_address() then job = sl.job end
+        end
+    end
+    local c = job and R.lock_ranges(job)
+    if not c then return nil end
+    local m = c.base
+    for _, d in pairs(c.skill) do if d > m then m = d end end
+    return m
+end
+R.lfar_check = function(lk)
+    local ch = lk:get_field("Chara")
+    if not ch then return end
+    if state.arisen_chara and ch:get_address() == state.arisen_chara:get_address() then return end
+    local t = lk:call("get_Target")
+    local e = t and t:call("get_Character")
+    if not e then return end
+    local max = R.lfar_range(ch)
+    if not max then return end
+    local p, q = ch:call("get_Transform"):call("get_Position"), e:call("get_Transform"):call("get_Position")
+    local d = math.sqrt((p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2)
+    if d - R.body_radius(e) > max + 5.0 then -- 5 m: a large enemy's parts reach further than its middle
+        R.ar_lock_drop(lk)
+        R.lfar.n, R.lfar.d, R.lfar.max = R.lfar.n + 1, d, max
+    end
+end
 R.free_aim_pre = function(args)
     local now = os.clock()
+    if cfg.split_lock_own_range ~= false and state.active and R.lfar.err < 20 and R.views_on and R.views_on() then
+        thread.get_hook_storage()["lfar"] = args[2]
+    end
     if now - R.free_aim_last > 0.5 then return nil end
     local t = R.free_aim_locks[sdk.to_int64(args[2])]
     if not t or now - t > 0.5 then return nil end
@@ -784,7 +833,16 @@ R.free_aim_pre = function(args)
 end
 R.free_aim_post = function(retval)
     local hs = thread.get_hook_storage()
+    local la = hs["lfar"]
+    hs["lfar"] = nil
     if hs["fa_skip"] then hs["fa_skip"] = nil; return sdk.to_ptr(0) end
+    if la then
+        local ok, err = pcall(function()
+            local lk = sdk.to_managed_object(la)
+            if lk then R.lfar_check(lk) end
+        end)
+        if not ok then R.lfar.err = R.lfar.err + 1; R.lfar.last_err = tostring(err) end
+    end
     return retval
 end
 R.free_aim_hook = function()
@@ -974,6 +1032,7 @@ R.cs_targets = function(split)
             local is_ar = gui_ch and ch:get_address() == gui_ch:get_address()
             local art = is_ar and not split and R.art_target and R.art_target() or nil -- dev86
             local skip = is_ar and cfg.coop_ring_arisen ~= true and not (split and pn ~= 1) and not art
+            skip = skip or R.sr_game_ring(ch) -- dev63
             if not skip then
                 local tgt = art
                 if not tgt then pcall(function() tgt = ch:get_field("<AimCharacter>k__BackingField") end) end
@@ -994,6 +1053,232 @@ R.cs_targets = function(split)
     end
     return out
 end
+-- the lock-on point a played caster's own lock-on controller holds on tgt (nil when it holds nothing on tgt): the
+-- main played pawn's controller (S.native.lock); world = universal - (the target's universal - world position)
+R.cs_lock_point = function(ch, tgt)
+    if not (state.pawn_chara and native.lock and ch:get_address() == state.pawn_chara:get_address()) then return nil end
+    local tl = native.lock:get_field("Targets")
+    local n = tl and tl:call("get_Count") or 0
+    local ta = tgt:get_address()
+    for i = 0, n - 1 do
+        local w = tl:call("get_Item", i)
+        local c = w and w:get_field("<Character>k__BackingField")
+        if c and c:get_address() == ta then
+            local tf = tgt:call("get_Transform")
+            local p, u = tf:call("get_Position"), tf:call("get_UniversalPosition")
+            local ux, uy, uz = w:read_double(0x70), w:read_double(0x78), w:read_double(0x80)
+            local x, y, z = ux - (u.x - p.x), uy - (u.y - p.y), uz - (u.z - p.z)
+            if (x - p.x) ^ 2 + (z - p.z) ^ 2 < 900 and math.abs(y - p.y) < 40 then return x, y, z end
+            return nil
+        end
+    end
+    return nil
+end
+-- one ring of small white-gold sparks with a few stars: n sparks on radius r, u = 1 / 1080 of the view's height
+R.cs_sparks = function(x, y, r, u, n, t)
+    local spin = t * 0.35
+    draw.outline_circle(x, y, r, 0x2870C8F8, 64)
+    for i = 0, n - 1 do
+        local a = spin + i * 2.0 * math.pi / n
+        local wob = 1.0 + 0.03 * math.sin(i * 1.7 + t * 2.0)
+        local dx, dy = x + math.cos(a) * r * wob, y + math.sin(a) * r * wob
+        local tw = 0.55 + 0.45 * math.sin(i * 2.3 + t * 5.0)
+        local al = math.floor(0x50 + 0xAF * tw)
+        draw.filled_circle(dx, dy, 3.2 * u, ((al // 4) << 24) | 0x40A8F8, 8)
+        draw.filled_circle(dx, dy, 1.6 * u, (al << 24) | 0xA8E4FF, 6)
+        if i % 9 == 0 then -- a star: two thin crossed diamonds
+            local s, w = 6.0 * u * (0.7 + 0.3 * tw), 1.0 * u
+            local c = (al << 24) | 0xB8F0FF
+            draw.filled_quad(dx - s, dy, dx, dy - w, dx + s, dy, dx, dy + w, c)
+            draw.filled_quad(dx, dy - s, dx + w, dy, dx, dy + s, dx - w, dy, c)
+        end
+    end
+end
+-- 0.9.180-dev47 (reported: player 2 on a Magick Archer Arisen got no target rings): the Magick Archer's rings are another
+-- layer (app.ui020804: the big ring in the middle of the screen while he aims, and one ring on each target he has locked, with
+-- how many arrows go there). It is drawn in player 1's view, placed by player 1's camera, and R.ring_hook hides it while
+-- player 1 plays a pawn. So for the Arisen played by player 2+ in split screen both are drawn here, in his own view, from the
+-- game's values: app.Player.drawReticle (lateUpdate) sets IsUseLockOnUI in the frames it shows the rings (update clears it);
+-- the big ring's radius is MagicBowReticleScale x half the height of the screen, the circle a target must be in to be locked
+-- (LockOnController.isInRangeBasedOnCameraAxis); hidden once all MagicBowLockOnCount targets are taken, as the layer
+-- does (setDraw); the targets are his lock-on's. Switch: split_bow_rings.
+-- dev48: only when Split Screen (0.2.2-dev72) does not draw the game's own layer in that view (S.bowrings)
+R.ma = { n = 0, err = 0 }
+R.ma_game = function()
+    local ss = _G.DPC_SplitScreen
+    return ss ~= nil and ss.active == true and ss.bowrings ~= nil and ss.bowrings.e ~= nil
+end
+R.ma_marks = function(out, ch, tl) -- the targets in a lock-on, each once, in the scene's coordinates
+    local tf = ch:call("get_Transform")
+    local p, u = tf:call("get_Position"), tf:call("get_UniversalPosition")
+    local by = {}
+    for i = 0, out.n - 1 do
+        local w = tl:call("get_Item", i)
+        if w then
+            local a = w:get_address()
+            local m = by[a]
+            if m then m.n = m.n + 1 -- the same point again: one ring, two arrows
+            else
+                m = { x = w:read_double(0x70) - (u.x - p.x), y = w:read_double(0x78) - (u.y - p.y), z = w:read_double(0x80) - (u.z - p.z), n = 1 }
+                by[a], out.marks[#out.marks + 1] = m, m
+            end
+        end
+    end
+end
+-- 0.9.180-dev66 (found in an audit: a pawn Magick Archer had no rings): the same for a played pawn, whoever plays them (a mod can
+-- give a pawn this vocation). The game works the rings out in app.Player only, so its steps are done here from the pawn's own data:
+--   shown (app.Player.drawReticle, 0x3dcda0): while the Aim status is on; the full body action is the aim locomotion (0xB91C964), or
+--     the upper body is in a Ready or Shoot action (Job08ActionController's sets); not with the skills 0x50, 0x51 and 0x53;
+--   size (updateReticle, setReticleScale): RateRadius of the pawn's lock-on range for this arrow, skill and walking speed (the circle
+--     a target must be in), times the skill's own factor (0x5A grows with its targets, 0x75 has a size of its own);
+--   how many (processMagicBowLockOn, 0x3dc290): MultiLockOnCount of the arrow or skill.
+R.ma.SKILL = { [0x52] = "FrostTraceParam", [0x54] = "ThunderChainParam", [0x5B] = "SpiritArrowParam", [0x75] = "DivineArrowParam" }
+R.ma.in_set = function(name, h)
+    local s = R.ma.sets
+    if not s then s = {}; R.ma.sets = s end
+    if s[name] == nil then
+        local f = sdk.find_type_definition("app.Job08ActionController"):get_field(name)
+        s[name] = f and f:get_data(nil) or false
+        if s[name] then s[name] = s[name]:add_ref() end
+    end
+    return s[name] and s[name]:call("Contains", h) == true or false
+end
+R.lock_of = function(ch) -- the lock-on a played pawn's input processor uses
+    local a = ch:get_address()
+    if state.pawn_chara and a == state.pawn_chara:get_address() then return native.lock end
+    if R.s2 and R.s2.active and R.s2.chara and a == R.s2.chara:get_address() then return R.s2.lock end
+    for _, sl in pairs(R.np and R.np.slots or {}) do if sl.active and sl.chara and a == sl.chara:get_address() then return sl.lock end end
+end
+R.aim_bit = function(ch)
+    local ts = ch:get_field("<EachTempStatus>k__BackingField")
+    return ts ~= nil and (((ts:get_field("PrevData") or 0) >> 36) & 1) == 1
+end
+R.ma_pawn = function(pn, ch)
+    if not (R.aim_held_of(ch) or R.aim_bit(ch)) then return nil end
+    local hu, am = ch:call("get_Human"), ch:call("get_ActionManager")
+    local full, up = am:call("getCurrentActionHash(System.UInt32)", 0), am:call("getCurrentActionHash(System.UInt32)", 1)
+    if full ~= 0xB91C964 then
+        if up == 0x5B423E1C or R.ma.in_set("WithoutAimAttacks", up) or R.ma.in_set("Prepares", up) then return nil end
+        if not (R.ma.in_set("Readies", up) or R.ma.in_set("Shoots", up)) then return nil end
+    end
+    local skill, att = hu:call("get_CustomSkillState"), hu:call("get_AttackState")
+    if skill == 0x50 or skill == 0x51 or skill == 0x53 then return nil end
+    local lock, jc = R.lock_of(ch), hu:call("get_Job08ActionCtrl")
+    if not (lock and jc) then return nil end
+    local cs, normal = att == 3 and skill or 0, att == 1 or att == 2
+    local tl = lock:get_field("Targets")
+    local out = { pn = pn, scale = -1.0, max = 1, n = tl and tl:call("get_Count") or 0, marks = {} }
+    R.ma_marks(out, ch, tl)
+    if up == 0x1D9ADFFC then return out end -- the game takes the big ring away in this one
+    local jp = hu:get_field("<Param>k__BackingField"):get_field("JobParam"):get_field("Job08Parameter")
+    local sc, focus = hu:call("get_SkillContext"), jc:get_field("<ArrowType>k__BackingField") == 1
+    local function ex(id) local c = hu:get_field("<ExSkillChecker>k__BackingField"); return c ~= nil and c:call("hasExSkill(app.HumanCustomSkillID)", id) == true end
+    local mp, lv2
+    if normal then mp, lv2 = jp:get_field("AimArrowParam"), sc:call("isNormalSkillEnable(app.HumanNormalSkillID)", 31) == true
+    elseif R.ma.SKILL[cs] then mp, lv2 = jp:get_field(R.ma.SKILL[cs]), sc:call("getCustomSkillLevel(app.HumanCustomSkillID)", cs) == 2
+    elseif cs == 0x57 then if ex(cs) then out.max = jp:get_field("LifeReturnParam"):get_field("MultiParam"):get_field("MultiLockOnCount") end
+    elseif cs == 0x5A then
+        local two = sc:call("isCustomSkillReachLevel(app.HumanCustomSkillID, app.HumanCustomSkillLevelNo)", cs, 2) == true or ex(cs)
+        out.max = jp:get_field("SeriesArrowParam"):get_field(two and "MultiLockOnCountLv2" or "MultiLockOnCount")
+    end
+    if mp then
+        mp = mp:get_field("MultiLockOnParam")
+        focus, lv2 = focus and mp:get_field("IsSettingFocus") == true, lv2 and mp:get_field("IsSettingLv2") == true
+        out.max = mp:get_field(focus and (lv2 and "SettingFocusAndLv2" or "SettingFocus") or (lv2 and "SettingLv2" or "Setting")):get_field("MultiLockOnCount")
+    end
+    if not R.ma.info then R.ma.info = sdk.create_instance("app.LockOnRangeParameter.RequestParameterInfo"):add_ref() end
+    local q = R.ma.info
+    q:set_field("<Job>k__BackingField", 8)
+    q:set_field("<ActionType>k__BackingField", normal and 4 or (cs ~= 0 and 3 or 0))
+    q:set_field("<CustomSkillID>k__BackingField", cs)
+    q:set_field("<ActionID>k__BackingField", jc:call("getLockOnActionID(app.HumanCustomSkillID, System.Single)", cs, hu:call("get_MoveSpeedTypeValue")))
+    local pl = lock:get_field("<ParamList>k__BackingField")
+    local tp = pl and pl:call("getTypeParameter(app.LockOnRangeParameter.RequestParameterInfo)", q)
+    local rg = tp and tp:get_field("Ranges")
+    local k = rg and rg:get_size() or 0
+    if k > 0 then
+        local f = 1.0
+        if cs == 0x5A then f = jp:get_field("SeriesArrowParam"):get_field("ReticleSizeScale"):call("evaluate(System.Single)", out.n + 0.0)
+        elseif cs == 0x75 then f = jp:get_field("DivineArrowParam"):get_field("ReticleSize") end
+        out.scale = rg:get_element(k - 1):get_field("RateRadius") * f -- the last range counts, as in setReticleScale
+    end
+    return out
+end
+R.ma_state = function()
+    if cfg.split_bow_rings == false or not (R.ar_split_p2 and R.ar_split_p2()) then return nil end
+    if R.ma_game() then return nil end -- dev48: the game's own rings are in his view
+    local pl, ar = state.arisen_player_comp, state.arisen_chara
+    if not (pl and ar) or pl:get_field("IsUseLockOnUI") ~= true then return nil end
+    if ar:call("get_Human"):call("get_JobContext"):get_field("CurrentJob") ~= 8 then return nil end
+    local pn
+    for p, ch in pairs(R.players()) do if ch and ch:get_address() == ar:get_address() then pn = p end end
+    if not pn then return nil end
+    local out = { pn = pn, scale = pl:get_field("MagicBowReticleScale") or -1.0, max = pl:get_field("MagicBowLockOnCount") or 0, n = 0, marks = {} }
+    -- the lock-on his input processor uses: his own (R.ar_lock), or the game's one in classic co-op
+    local tl = ar:call("get_InputProcessor"):get_field("Param"):get_field("LockOnCtrl"):get_field("Targets")
+    out.n = tl and tl:call("get_Count") or 0
+    R.ma_marks(out, ar, tl)
+    return out
+end
+R.ma_draw = function()
+    local e = R.ma_state()
+    R.ma.last = e
+    local views = R.views_now and R.views_now()
+    if e then R.ma_one(e, views and R.view_of(views, e.pn)) end
+    if R.ma.pawns and os.clock() - R.ma.pawns_t < 0.1 then
+        for pn, p in pairs(R.ma.pawns) do R.ma_one(p, R.aim_view(views, pn)) end
+    end
+end
+-- the pawns' rings are worked out here, on the game's thread (they need an object of the game written), and drawn from the result
+R.ma_tick = function()
+    R.ma.pawns = nil
+    if not state.active or cfg.split_bow_rings == false or R.ma.err >= 20 then return end
+    if not (R.views_on and R.views_on()) and (coop.active or (R.cp and R.cp.on)) then return end -- a shared screen: dots
+    for pn, ch in pairs(R.players()) do
+        if ch and not (state.arisen_chara and ch:get_address() == state.arisen_chara:get_address()) and R.job_of(ch) == 8 then
+            local p = R.ma_pawn(pn, ch)
+            if p then R.ma.pawns = R.ma.pawns or {}; R.ma.pawns[pn], R.ma.pawns_t = p, os.clock() end
+        end
+    end
+end
+re.on_application_entry("LateUpdateBehavior", function()
+    local ok, err = pcall(R.ma_tick)
+    if not ok then R.ma.err = R.ma.err + 1; R.ma.last_err = tostring(err) end
+end)
+R.ma_one = function(e, v)
+    if not v then return end
+    local t, u = os.clock(), v.h / 1080.0
+    if e.scale > 0.0 and (e.max <= 0 or e.n < e.max) then
+        local r = e.scale * v.h * 0.5
+        R.cs_sparks(v.x + v.w * 0.5, v.y + v.h * 0.5, r, u, math.max(48, math.min(160, math.floor(r / u / 3.5))), t)
+    end
+    for _, m in ipairs(e.marks) do
+        local x, y
+        if v.solo then
+            local sp = draw.world_to_screen(Vector3f.new(m.x, m.y, m.z))
+            if sp then x, y = sp.x, sp.y end
+        else x, y = R.vproj(v, m.x, m.y, m.z) end
+        if x then
+            R.cs_sparks(x, y, 34.0 * u * (cfg.coop_aim_size or 1.0), u, 36, t)
+            if m.n > 1 then draw.text("x" .. m.n, x + 38.0 * u, y - 30.0 * u, 0xF0B8F0FF) end
+        end
+    end
+    R.ma.n = R.ma.n + 1
+end
+-- app.Player.lateUpdate also takes the "locked by the rings" mark off the Player's lock-on targets when the rings are not shown
+-- (clearLockOnByUI); his own lock-on is another object, so it gets the same step here, after the game's
+re.on_application_entry("LateUpdateBehavior", function()
+    if not (R.ar_lock and R.ar_lock_was_played) or R.ma.err >= 20 then return end
+    local ok, err = pcall(function()
+        local pl, ar = state.arisen_player_comp, state.arisen_chara
+        if not (pl and ar) or pl:get_field("IsUseLockOnUI") == true then return end
+        local ts = ar:get_field("<EachTempStatus>k__BackingField")
+        if ts and (((ts:get_field("Data") or 0) >> 39) & 1) == 1 then return end
+        R.ar_lock:call("clearLockOnByUI")
+        R.ma.ui_n = (R.ma.ui_n or 0) + 1
+    end)
+    if not ok then R.ma.err = R.ma.err + 1; R.ma.last_err = tostring(err) end
+end)
 R.cs_draw = function(hh)
     local views = R.views_now and R.views_now()
     local list = R.cs_targets(views ~= nil)
@@ -1003,6 +1288,11 @@ R.cs_draw = function(hh)
     local t = os.clock()
     for _, e in ipairs(list) do
         local okw, px, py, pz = pcall(R.cs_point, e.tgt)
+        -- 0.9.180-dev16 (reported: player 2's Mage could not target the griffin's parts, the ring stayed on the body; read live: player 2's pawn's lock-on target was the griffin's Head_0): the ring goes on the part
+        -- the caster's lock-on holds (LockOnTargetWork.LockOnPos, universal, as the game's own ring reads it)
+
+        local okl, lx, ly, lz = pcall(R.cs_lock_point, e.ch, e.tgt)
+        if okl and lx then px, py, pz, okw = lx, ly, lz, true end
         if okw and px then
             local x, y
             if views then
@@ -1012,7 +1302,15 @@ R.cs_draw = function(hh)
                 local sp = draw.world_to_screen(Vector3f.new(px, py, pz))
                 if sp then x, y = sp.x, sp.y end
             end
-            if x then
+            if x and views and cfg.coop_ring_game_look ~= false then
+                -- 0.9.180-dev16 (DPC's plain circle looked poor beside a screenshot of the game's rings on a solo-played
+                -- Mage's target): the game's look in that player's view: one ring of small white-gold sparks, a few
+                -- four-point stars among them, turning slowly and shimmering; radius 80 of 1080 units of the view
+                local v = R.view_of(views, e.pn)
+                local u = (v and v.h or hh) / 1080.0 * (cfg.coop_aim_size or 1.0)
+                R.cs_sparks(x, y, 80.0 * u, u, 72, t) -- denser and warmer (was 44, pale white-gold)
+                R.cs.n = R.cs.n + 1
+            elseif x then
                 local c = (R.ta_colors[R.player_color(e.pn)] or R.ta_colors[1])[2]
                 local r = (46.0 + 4.0 * math.sin(t * 6.0)) * k
                 draw.outline_circle(x, y, r + 2.0 * k, 0xC0000000, 40)
@@ -1322,7 +1620,7 @@ end
 -- R.ta_p1_tick; a pawn: R.ta.req = "toggle", as ta_p2_input does for R3)
 R.alt_tap = function()
     -- dev100: also with both players on pawns (pawns mode, coop.active false), where player 1's side is his pawn
-    if not ((coop.active or (R.pawns_mode and R.pawns_mode())) and cfg.coop_aim) then return end
+    if not ((coop.active or (R.pawns_mode and R.pawns_mode())) and cfg.coop_aim) or R.own_view_aim() then return end
     local p1_ar = false
     pcall(function() local c1 = R.players()[1]; p1_ar = c1 and state.arisen_chara and c1:get_address() == state.arisen_chara:get_address() end)
     R.alt_tap_n = (R.alt_tap_n or 0) + 1
@@ -1330,7 +1628,7 @@ R.alt_tap = function()
 end
 R.wheel = { n = 0 }
 R.wheel_tick = function()
-    if cfg.coop_aim_wheel == false or not cfg.coop_aim then R.alt_mouse_restore(); return end
+    if cfg.coop_aim_wheel == false or not cfg.coop_aim or R.own_view_aim() then R.alt_mouse_restore(); return end
     local W = R.wheel
     if not W.dev then
         local ok, d = pcall(function()
@@ -1393,7 +1691,7 @@ R.ta_p1_release = function()
 end
 R.ta_p1_tick = function()
     local t = R.ta
-    if not (coop.active and cfg.coop_aim and cfg.coop_aim_p1 and state.arisen_chara) then
+    if not (coop.active and cfg.coop_aim and cfg.coop_aim_p1 and state.arisen_chara) or R.own_view_aim() then
         if t.p1 or t.p1_set then R.ta_p1_release() end
         return
     end
@@ -1711,7 +2009,10 @@ R.tgt_pick = function(st, ch, lk, r, resolve)
     local cone = math.rad(cfg.coop_target_cone or 75.0)
     local best, bs, bd = nil, nil, nil
     local cands = {}
-    local em = sdk.get_managed_singleton("app.EnemyManager")
+    -- dev54 (split screen): the game picks from this player's own view (Split Screen lends it to their input processor); DPC only follows that
+    -- pick below, for the rings, and writes nothing. DPC's pick by the body's facing is for the one camera of a shared screen.
+    local own = R.own_view_aim()
+    local em = not own and sdk.get_managed_singleton("app.EnemyManager") or nil
     local arr = em and call(em, "getAllEnemies")
     local n = arr and call(arr, "get_Count") or 0
     for i = 0, n - 1 do
@@ -1743,7 +2044,7 @@ R.tgt_pick = function(st, ch, lk, r, resolve)
     end
     -- 0.9.172: the automatic target stays a moment after leaving the view cone (he turned to attack): the marker
     -- blinked off and on in coop-aim-1 (0.1-0.2 s gaps)
-    if not best and st.tgt and brain_alive(st.tgt) then
+    if not best and not own and st.tgt and brain_alive(st.tgt) then
         local held = nil
         for _, c in ipairs(cands) do if same_obj(c.e, st.tgt) then held = c end end
         if held and held.d <= r * 1.2 then
@@ -1769,7 +2070,7 @@ R.tgt_pick = function(st, ch, lk, r, resolve)
     -- shows what the shot goes to. Never another played character.
 
     local game_pick = nil
-    if not best and cfg.coop_target_follow_game ~= false then
+    if not best and (own or cfg.coop_target_follow_game ~= false) then
         pcall(function()
             local t = lk:call("get_Target")
             local g = t and t:call("get_Character")
@@ -1790,7 +2091,7 @@ R.tgt_pick = function(st, ch, lk, r, resolve)
             end
         end)
     end
-    if resolve then best, bd = resolve(best, bd, cands) end
+    if resolve and not own then best, bd = resolve(best, bd, cands) end
     -- dev108: a target the game picked is the game's: DPC writes nothing into the lock-on for it and never clears it
     local was_game = st.tgt_game
     st.tgt_game = (best ~= nil and game_pick ~= nil and same_obj(best, game_pick)) or nil
@@ -1825,13 +2126,35 @@ end
 
 R.tgt_write = function(st, lk, ch, sd, label)
     local aiming = cfg.coop_free_aim ~= false and R.aim_held_of and R.aim_held_of(ch)
+    -- dev66: a Magick Archer's aim adds one target after another to the lock-on (Job08InputProcessor.processUpdateAimMultiLockOn).
+    -- Free aim is the Archer's: here it skipped that search and took every target away again. In split screen, where the aim is the
+    -- player's own camera, it is the game's, as for the Arisen (R.ar_lock_played); only what DPC had put there goes, once.
+    if aiming and cfg.split_bow_rings ~= false and R.views_on and R.views_on() and R.job_of(ch) == 8 then
+        R.free_aim_mark(lk, false)
+        if st.tgt_set then R.ar_lock_drop(lk); st.tgt_set = false end
+        st.ma_aim_n = (st.ma_aim_n or 0) + 1
+        return
+    end
     R.free_aim_mark(lk, aiming)
-    aiming = aiming and st.tgt_work
+    aiming = aiming and (st.tgt_work or (st.tgt and R.own_view_aim()))
     if aiming then
         if st.tgt_set then R.ar_lock_drop(lk); st.tgt_set = false end
         st.free_aim_n = (st.free_aim_n or 0) + 1
         R.free_aim_unlock(lk, st)
     end
+    -- 0.9.180-dev16 (the tester, split screen, player 2's Mage on a griffin: parts were targeted, but not as well as by the Arisen solo): in split screen
+    -- the caster has his own camera, so while he chants (EachTempStatus bit 36 / 37) the game's own lock-on picks the
+    -- target and part from his view, as for the Arisen solo; DPC's target (made for one shared camera) was written over
+    -- it every frame (the body, or the part chosen with R3). Switch split_spell_game_target.
+
+    local chant_free = false
+    if cfg.split_spell_game_target ~= false and R.views_on and R.views_on() and ch then
+        pcall(function()
+            local ts = ch:get_field("<EachTempStatus>k__BackingField")
+            chant_free = (((ts:get_field("Data") or 0) | (ts:get_field("PrevData") or 0)) >> 36) & 3 ~= 0
+        end)
+    end
+    if chant_free then st.chant_free_n = (st.chant_free_n or 0) + 1; st.tgt_set = false; return end
     if st.tgt_work and not aiming then
         local ok, err = pcall(function()
             lk:call(SET_TARGET_SIG, (sd and R.part_of(sd, st.tgt)) or st.tgt_work, false, false) -- dev101: his chosen part
@@ -2035,7 +2358,7 @@ local function quick_pick_enemy(pawn)
     local ar = quick_arisen()
     local okl, locked = pcall(function()
         local pl = ar:get_GameObject():call("getComponent(System.Type)", sdk.typeof("app.Player"))
-        local t = pl and pl:call("get_LockOnCtrl"):call("get_Target")
+        local t = pl and R.player_lock(pl):call("get_Target")
         return t and t:call("get_Character")
     end)
     if okl and locked and brain_alive(locked) then return locked, "lock-on" end
@@ -2384,7 +2707,7 @@ local function install_native_hook()
             player_upd,
             function(args)
                 local pip = native.pip
-                if not (state.active and pip and not native.failed and native.drive == "player") then return end
+                if not (state.active and pip and not native.failed and native.drive == "player") or R.main_down.down then return end
                 native.hook_frames = native.hook_frames + 1
                 if state.pawn_input and (field(state.pawn_input, "ButtonOnFlags") or 0) ~= 0 then
                     native.hook_input_frames = native.hook_input_frames + 1
@@ -2397,7 +2720,7 @@ local function install_native_hook()
                 native.frames = native.frames + 1
                 if R.free_face then pcall(R.free_face, state.pawn_chara) end -- dev133
                 if R.aim_point then R.aim_point() end
-                if R.spell_turn then pcall(R.spell_turn) end -- dev36
+                if R.after_input then R.after_input(state.pawn_chara, pip) end -- dev36
                 if not ok then
                     native.errors = native.errors + 1
                     if native.errors >= 5 then native.failed = true end

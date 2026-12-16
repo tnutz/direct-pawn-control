@@ -13,8 +13,8 @@ local cfg, R, log_msg, state, coop = S.cfg, S.R, S.log_msg, S.state, S.coop
 -- Every part is its own switch (cfg.pf_*) so a test can turn them on one at a time; all off = 0.9.169.
 -- ----------------------------------------------------------------------------
 R.pf = { n = {}, hooked = {} }
-R.pf_played = function() -- the character one player plays alone (not co-op: there player 1 still plays the Arisen)
-    if state.active and not coop.active and state.pawn_chara and state.arisen_chara then return state.pawn_chara end
+R.pf_played = function() -- player 1's pawn (nil: player 1 is the Arisen, the game has it right). dev54: with player 2+ on the Arisen too, always
+    if R.p1_on_pawn() and state.arisen_chara then return state.pawn_chara end
     return nil
 end
 R.pf_count = function(k)
@@ -127,7 +127,7 @@ R.pf_voice_tick = function(p)
     local cur = R.pf_wc_get(v.wp)
     if cur[1] ~= v.a[1] or cur[3] ~= v.a[3] then R.pf_count("sound settings rewritten") end
     R.pf_wc_set(v.wp, v.a)
-    R.pf_wc_set(v.wa, v.p)
+    R.pf_wc_set(v.wa, R.ar_is_played() and v.a or v.p) -- dev54: an Arisen somebody plays keeps the player's settings
 end
 
 -- Sound part 2: where loudness by distance is worked out from (via.simplewwise.Driver; static).
@@ -224,7 +224,7 @@ R.pf_slow_hook = function()
             st.sl = { a = a, restore = true }
             R.pf_count("skill slow-mo for the played pawn")
         elseif state.arisen_chara and who == state.arisen_chara:get_address() then
-            st.sl = { a = a, arisen = true }
+            if not R.ar_is_played() then st.sl = { a = a, arisen = true } end -- dev54: somebody's skill: as the game has it
         elseif who == 0 then
             st.sl = { a = a, first = true }
         end
@@ -246,7 +246,7 @@ R.pf_slow_hook = function()
                     if p and who == p:get_address() then
                         s.a:set_field("EnableRequestSlow", true)
                         R.pf_count("skill slow-mo first use (flag set)")
-                    elseif state.arisen_chara and who == state.arisen_chara:get_address() then
+                    elseif state.arisen_chara and who == state.arisen_chara:get_address() and not R.ar_is_played() then
                         s.a:set_field("EnableRequestSlow", false)
                     end
                 end
