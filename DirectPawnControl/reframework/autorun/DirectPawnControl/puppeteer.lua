@@ -652,7 +652,9 @@ local function update_puppeteer_controls(is_first_frame)
             R.int_next = now + 0.2
             local best, bn, bdead, bd, bpos = R.int_scan(state.pawn_chara) -- 0.9.177: shared with the other played pawns
             -- 0.9.177: a dead person who can be revived with a Wakestone, for player 1 only (R.rev_npc_press)
-            R.int_rev = (cfg.pawn_revive_npc ~= false and not best and R.int_rev_best) or nil
+            -- 0.9.182-dev1 (audit of the shared screen): only while nobody plays the Arisen. In battle he is steered there, and that
+            -- goes before his player's controller; a player on the Arisen has the game's own revive prompt for it.
+            R.int_rev = (cfg.pawn_revive_npc ~= false and not best and not R.ar_is_played() and R.int_rev_best) or nil
             R.int_obj, R.int_name, R.int_dead, R.int_dist = best, bn, bdead, bd
             R.int_go = best and R.int_scan_go or nil
             R.int_pno = best and R.int_scan_pno or 0

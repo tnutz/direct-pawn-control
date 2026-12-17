@@ -471,6 +471,8 @@ R.ar2_tick = function()
     c.ar2_take_prev = raw
     local pv = coop_pad_values()
     local leave = (pv.LStickPush or 0x1000) | (pv.RStickPush or 0x2000)
+    -- 0.9.182-dev1: R3 alone is the target's on one screen (R.ta_p1_tick), as for every pawn (R.np_aim)
+    if cfg.coop_aim and not R.own_view_aim() and (raw & (pv.LStickPush or 0x1000)) == 0 then p.b = raw & ~(pv.RStickPush or 0x2000) end
     if (raw & leave) == leave then
         c.ar2_leave_t = c.ar2_leave_t or now
         if now - c.ar2_leave_t >= 3.0 then

@@ -4,6 +4,16 @@ Player-facing release notes for Direct Pawn Control (and the Camera Distance and
 
 For one line on every change in between, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
+## 0.9.182 (2026-12-16)
+
+_A fix for freezes and possible crashes, targeting on one screen_
+
+- Fixed a fault that could freeze the game, and may also have caused crashes, while anyone played a pawn. Alone, on one screen and in split screen.
+- Split screen: two possible causes of an Archer spinning round while aiming are fixed (a controller that drops out, and something standing between the camera and the Archer).
+- One screen, player 1 on keyboard and mouse: whoever plays the Arisen on a controller can pick targets again, and their attacks go to the marked target.
+- One screen: the game now says when somebody's pawn is down, and which button picks another character.
+- Reviving somebody with a Wakestone no longer walks the Arisen away from the player who controls them.
+
 ## 0.9.181 (2026-12-15)
 
 _The crash notes setting works, tidier files_

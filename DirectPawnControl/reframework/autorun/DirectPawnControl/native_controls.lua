@@ -1689,9 +1689,17 @@ R.ta_p1_release = function()
     end
     t.p1, t.p1_work, t.p1_set = nil, nil, false
 end
+-- 0.9.182-dev1 (live test of the shared screen): the controller of whoever plays the Arisen on one screen, nil without one. Two controllers:
+-- R.tp_p1 (the roles are swapped). Player 1 on the keyboard or on a pawn of their own (R.cp.ar2, coop.active false): what
+-- R.cp_pad_route read for the second seat. That arrangement had no flick, R3 or parts for the Arisen, and no attack went to the marked target.
+R.ar_pad = function()
+    if not coop.active and R.cp and R.cp.on and R.cp.ar2 then return R.s2 and R.s2.raw or nil end
+    return R.tp_on() and R.tp_p1() or nil
+end
 R.ta_p1_tick = function()
     local t = R.ta
-    if not (coop.active and cfg.coop_aim and cfg.coop_aim_p1 and state.arisen_chara) or R.own_view_aim() then
+    local ar2 = not coop.active and R.cp ~= nil and R.cp.on == true and R.cp.ar2
+    if not ((coop.active or ar2) and cfg.coop_aim and cfg.coop_aim_p1 and state.arisen_chara) or R.own_view_aim() then
         if t.p1 or t.p1_set then R.ta_p1_release() end
         return
     end
@@ -1699,13 +1707,13 @@ R.ta_p1_tick = function()
     t.p1_frame = os.clock()
     local pv = (R.pad_values and R.pad_values() or {})
     local r3 = pv.RStickPush or 0x2000
-    local down = R.tp_on() and (R.tp_p1().b & r3) ~= 0 or false -- dev99: the middle mouse button no longer (Alt tap below)
+    local pp = R.ar_pad() or {}
+    local l3 = pv.LStickPush or 0x1000 -- L3 + R3: join / leave / take, left alone (as R.np_aim)
+    local down = ((pp.b or 0) & r3) ~= 0 and not (ar2 and (pp.b & l3) ~= 0) -- dev99: the middle mouse button no longer (Alt tap below)
     -- dev88: R3 held + right stick = parts of the current target; the pick / release happens when R3 is let go, if
     -- the stick wasn't used
     local cur_t = t.p1 or (R.art_target and R.art_target()) or nil
-    local pdn = R.tp_on() and (R.tp_p1().b & r3) ~= 0 or false
-    local pp = R.tp_on() and R.tp_p1() or {}
-    local used = cfg.coop_aim_parts ~= false and R.part_input(R.part.ar, pdn, pp.rx or 0.0, pp.ry or 0.0, cur_t) or false
+    local used = cfg.coop_aim_parts ~= false and R.part_input(R.part.ar, down, pp.rx or 0.0, pp.ry or 0.0, cur_t) or false
     local edge = (not down) and t.p1_was and not used
     if cfg.coop_aim_parts == false then edge = down and not t.p1_was end
     if t.p1_alt_tap then edge = true; t.p1_alt_tap = false end -- dev99: player 1's Alt tap
@@ -1718,8 +1726,8 @@ R.ta_p1_tick = function()
     end
     -- 0.9.172-dev20: player 1 flicks like player 2 (next enemy on that side of his current target, or of the screen
     -- centre). With coop_cam_turn "p1" only while he has a target (his stick is the camera otherwise).
-    if R.tp_on() and cfg.coop_aim_p1_flick ~= false then
-        local p = R.tp_p1()
+    if R.ar_pad() and cfg.coop_aim_p1_flick ~= false then
+        local p = pp
         t.f1 = t.f1 or {}
         t.f1.who = "P1 Arisen side"
         local d = R.flick_step(t.f1, p.rx or 0.0, p.ry or 0.0, os.clock())
@@ -1730,7 +1738,7 @@ R.ta_p1_tick = function()
                 R.ta_p1_release()
                 t.p1 = pick
                 pcall(function() t.p1_work = pick:call("get_LockOnTarget"):call("get_work") end)
-                R.ta_note("Player 1: next target")
+                R.ta_note(ar2 and "Arisen: next target" or "Player 1: next target")
             end
         end
     end
@@ -1942,7 +1950,8 @@ R.art_tick = function()
     -- his bolts, arrows and swings go to it too. Not LT / LB: sheathing held the lock-on and snapped his run (the tester)
     pcall(function()
         local pv = (R.pad_values and R.pad_values() or {})
-        local b = (R.tp_on() and R.tp_p1().b) or 0
+        local q = R.ar_pad()
+        local b = q and q.b or 0
         -- dev91 (reported: R2 still set off the snapped run on player 2's Arisen): a HELD button kept the window open (the 0.15 s
         -- "moving ends it" never came), and R2 / RT is Grab, not an attack. New presses only, face buttons and RB.
         b = b & ((pv.RUp or 0x10) | (pv.RDown or 0x20) | (pv.RLeft or 0x40) | (pv.RRight or 0x80) | (pv.RTrigTop or 0x400))
@@ -1957,7 +1966,7 @@ R.art_tick = function()
     -- into "toward the target"
     if fighting and now - (a.fight_t or -10) > 0.15 then
         pcall(function()
-            local q = R.tp_on() and R.tp_p1() or {}
+            local q = R.ar_pad() or {}
             local lx, ly = q.lx or 0.0, q.ly or 0.0
             if lx * lx + ly * ly > 0.25 then fighting = false end
             if not (R.arisen_played_by_p2 and R.arisen_played_by_p2()) and R.wasd then local kx, ky = R.wasd(); if (kx or 0) ~= 0 or (ky or 0) ~= 0 then fighting = false end end

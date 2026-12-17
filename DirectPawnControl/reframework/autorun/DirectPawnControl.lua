@@ -98,7 +98,7 @@
 --   release possession first; the release skips action requests when it is a teardown.
 --   Native release no longer calls :release() on the processor / lock-on objects.
 
-local VERSION = "0.9.181"
+local VERSION = "0.9.182"
 
 -- 0.9.178: the script is split into the files in reframework/autorun/DirectPawnControl/, one per part, with no
 -- change in behaviour. This file loads them in the order below, which is the order the single file ran in

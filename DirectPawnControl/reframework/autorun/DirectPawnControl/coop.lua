@@ -474,7 +474,7 @@ R.cam_turn = function(inp)
     if pawns_now then
         local q = R.s2 and R.s2.pad_cam
         rx2, ry2 = q and q.rx or 0.0, q and q.ry or 0.0
-        if R.part_blocked and R.part_blocked(R.s2 and R.s2.part_sd) then rx2, ry2 = 0.0, 0.0 end
+        if R.part_blocked and R.part_blocked(R.cp and R.cp.ar2 and R.part.ar or R.s2 and R.s2.part_sd) then rx2, ry2 = 0.0, 0.0 end
     end
     -- 0.9.172-dev36: player 1 on keyboard and mouse: a frame where the mouse moved keeps the game's own camera input
     -- dev37 (reported: the camera was very rough with player 1 on keyboard and mouse): the game smooths the

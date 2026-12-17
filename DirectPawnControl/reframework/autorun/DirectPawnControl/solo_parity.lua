@@ -322,7 +322,9 @@ local function deg(r, v)
     if not SP.nv then SP.nv = ValueType.new(sdk.find_type_definition("System.Nullable`1<System.Single>")) end
     local nv = SP.nv
     nv:write_byte(0, v and 1 or 0); nv:write_float(4, (v or 0.0) + 0.0)
-    r:set_field("<InputRootMoveDeg>k__BackingField", nv)
+    -- 0.9.182-dev1: by the game's own setter. set_field copies the type's whole size, 0x18 bytes into these 8: the field ends 8 bytes before the
+    -- object does, so every frame 8 bytes behind it were zeroed, the memory manager's own (froze the game 2026-12-16: a free block of size 0).
+    r:call("set_InputRootMoveDeg", nv)
 end
 R.sp_bend = function(ch, pip)
     if not on() or not SP.played[adr(ch)] then return end

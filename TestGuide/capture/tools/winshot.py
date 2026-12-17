@@ -4,6 +4,7 @@ Use this instead of shot.py whenever the person is at the PC. python winshot.py 
 import ctypes
 import ctypes.wintypes as W
 import sys
+import time
 
 from PIL import Image, ImageStat
 
@@ -18,7 +19,7 @@ for f, res, args in ((u.GetDC, W.HDC, [W.HWND]), (u.ReleaseDC, ctypes.c_int, [W.
     f.restype, f.argtypes = res, args
 
 
-def grab(width=None):
+def grab(width=None, tries=20):
     w = shot.window()
     if not w:
         raise T.TestError("no game window")
@@ -39,6 +40,10 @@ def grab(width=None):
         u.ReleaseDC(h, dc)
     im = Image.frombuffer("RGB", (cw, ch), buf, "raw", "BGRX", 0, 1)
     if not ok or max(ImageStat.Stat(im.resize((320, 90))).stddev) < 3:
+        # up to two of three copies come back all black while the screen itself never is (ddagrab + blackdetect, 2026-12-16): again
+        if tries > 1:
+            time.sleep(0.3)
+            return grab(width, tries - 1)
         raise T.TestError("the window gave no picture")
     return im.resize((width, ch * width // cw), Image.LANCZOS) if width else im.copy()
 

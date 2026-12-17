@@ -729,6 +729,7 @@ end
 R.rev_npc_press = function(now)
     local r = R.int_rev
     if not r or not state.arisen_chara then return end
+    if R.ar_is_played() then return end -- 0.9.182-dev1: somebody plays him: their character, their prompt (see R.int_rev in puppeteer.lua)
     local ws = sdk.find_type_definition("app.WakestoneUser")
     local have = ws and ws:get_method("isEnableUseWakestoneIncludingForgery"):call(nil)
     if have ~= true then
@@ -778,6 +779,7 @@ R.rev_walk_tick = function()
         if msg then R.note = { text = msg, t_end = now + 3.0 } end
     end
     local ar = state.arisen_chara
+    if R.ar_is_played() then return stop() end -- 0.9.182-dev1: somebody took him on the way
     if not ar or ar:call("get_IsDead") == true then return stop() end
     if w.chara:call("get_IsDead") ~= true then return stop() end
     local ax, _, az = brain_pos(ar)

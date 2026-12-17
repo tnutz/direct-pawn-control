@@ -54,7 +54,7 @@ R.gyro_dev = function(p)
     end
     return nil
 end
-R.gyro_rate = {}
+R.gyro_rate, R.gyro_seen = {}, {}
 R.gyro_opts = function()
     local G, now = R.gyro_rate, os.clock()
     if G.t and now - G.t < 1.0 then return G.on and G or nil end
@@ -80,6 +80,12 @@ R.gyro_of = function(p)
         local d = G and R.gyro_dev(p)
         if not d then return nil end
         local w, q = d:call("get_AngularVelocity"), d:call("get_Orientation")
+        -- 0.9.182-dev2 (bug report 2026-12-17): a motion sensor is never quite still, so the very same numbers for a quarter of a second are a
+        -- controller that dropped out, or one a program made up. In a split view such numbers would turn the aim round and round (not seen here).
+        local k, now = d:get_address(), os.clock()
+        local e = R.gyro_seen[k]
+        if not e or e.x ~= w.x or e.y ~= w.y or e.z ~= w.z then R.gyro_seen[k] = { x = w.x, y = w.y, z = w.z, t = now }
+        elseif now - e.t > 0.25 and (w.x ~= 0 or w.y ~= 0 or w.z ~= 0) then R.gyro_stuck = (R.gyro_stuck or 0) + 1; return 0.0, 0.0 end
         local _, wy = R.qrot({ q.x, q.y, q.z, q.w }, w.x, w.y, w.z)
         local yaw, pitch = wy * G.h, w.x * G.v
         if math.abs(yaw) <= 0.01 then yaw = 0.0 end

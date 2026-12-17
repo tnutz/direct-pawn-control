@@ -252,8 +252,16 @@ end
 -- filter layer 0 returns everything near-sorted (probes ray1-5, 2026-11-15): sensors, markers, the party's own bodies,
 -- then the world. Take the first hit that is world geometry (collidable layer 1 or 22: EnvRoot / GroundCol) or a
 -- character that is not the Arisen or a pawn. No result pool growth with either castRay form (132/138/354 unchanged).
-R.aim_ray = function(p, z)
+-- 0.9.182-dev2 (bug report 2026-12-17: an Archer spins while aiming in split screen): ch = who aims. Anything nearer to the camera than they
+-- are (a monster, a wall or a tree between the two) is not what they aim at, and a point on it lies behind them. The game starts its own ray at
+-- the shooter's depth less 0.25 m (JobArcherArrowShooter.calcTarget); so does R.sb_native.
+R.aim_ray = function(p, z, ch)
     if R.aim_ray_off then return nil end
+    local near = 1.0
+    pcall(function()
+        local c = ch and ch:call("get_GameObject"):call("get_Transform"):call("get_Position")
+        if c then near = math.max(near, z.x * (p.x - c.x) + z.y * (p.y - c.y) + z.z * (p.z - c.z) - 0.25) end
+    end)
     local ok, d = pcall(function()
         if not R.aim_q then
             R.aim_q = sdk.create_instance("via.physics.CastRayQuery"):add_ref()
@@ -285,7 +293,7 @@ R.aim_ray = function(p, z)
             if solid then
                 local pos = res:call("getContactPoint(System.UInt32)", i):get_field("Position")
                 local dd = math.sqrt((pos.x - p.x) ^ 2 + (pos.y - p.y) ^ 2 + (pos.z - p.z) ^ 2)
-                if dd > 1.0 then found = dd; break end
+                if dd > near then found = dd; break end
             end
         end
         res:call("clear")
@@ -485,7 +493,7 @@ R.aim_point = function()
     pcall(function()
         local tr = R.primary_cam():call("get_GameObject"):call("get_Transform")
         local p, z = tr:call("get_Position"), tr:call("get_WorldMatrix")[2]
-        local d = (cfg.pawn_aim_ray and R.aim_ray(p, z)) or cfg.pawn_aim_point_dist or 30.0
+        local d = (cfg.pawn_aim_ray and R.aim_ray(p, z, state.pawn_chara)) or cfg.pawn_aim_point_dist or 30.0
         R.aim_last_d = d
         -- v0.9.33: the setter takes System.Nullable<via.vec3> (32 bytes: _HasValue at 0, _Value at 16). 0.9.30 passed
         -- a bare vector, which is what made the bow circle.
@@ -1764,7 +1772,7 @@ R.split_bow = function(ch)
     -- dev7: the game's own aim resolution (R.sb_native), else dev3's ray
     if cfg.split_bow_native ~= false then tx, ty, tz, d = R.sb_native(ch, a, p, fx, fy, fz) end
     if not tx then
-        d = (cfg.pawn_aim_ray ~= false and R.aim_ray(p, { x = -fx, y = -fy, z = -fz })) or cfg.pawn_aim_point_dist or 30.0
+        d = (cfg.pawn_aim_ray ~= false and R.aim_ray(p, { x = -fx, y = -fy, z = -fz }, ch)) or cfg.pawn_aim_point_dist or 30.0
         -- dev6: never a point that is not a number, nor one at the camera (an arrow aimed back through the shooter)
         if not (d == d and d > 2.0 and d < 500.0) then return end
         tx, ty, tz = p.x + fx * d, p.y + fy * d, p.z + fz * d

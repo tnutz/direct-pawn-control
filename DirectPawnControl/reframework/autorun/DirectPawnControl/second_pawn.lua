@@ -234,6 +234,7 @@ R.cp_pad_route = function()
         -- as players 3+) when his pawn is a pawn (not in the ar2 Arisen arrangement, which has its own path)
         s.pad_cam = v2 and { rx = v2.rx or 0.0, ry = v2.ry or 0.0 } or nil
         s.player = s.player or 2
+        s.raw = { b = s.pad.b, lx = s.pad.lx, ly = s.pad.ly, rx = s.pad.rx or 0.0, ry = s.pad.ry or 0.0 } -- 0.9.182-dev1: for R.ar_pad (s.pad is used up)
         if s.active and not (R.cp and R.cp.ar2) and R.np_aim then pcall(R.np_aim, s, os.clock()) end
         if v1 then
             S.pad_buttons, S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = v1.b or 0, v1.lx or 0.0, v1.ly or 0.0, v1.rx or 0.0, v1.ry or 0.0
@@ -247,6 +248,7 @@ R.cp_pad_route = function()
         -- keyboard player 2's flicks did nothing at all. Same as the two-controller branch now.
         s.pad_cam = { rx = S.pad_stick_rx or 0.0, ry = S.pad_stick_ry or 0.0 }
         s.player = s.player or 2
+        s.raw = { b = s.pad.b, lx = s.pad.lx, ly = s.pad.ly, rx = s.pad.rx or 0.0, ry = s.pad.ry or 0.0 } -- 0.9.182-dev1: for R.ar_pad (s.pad is used up)
         if s.active and not (R.cp and R.cp.ar2) and R.np_aim then pcall(R.np_aim, s, os.clock()) end
         S.pad_buttons, S.pad_stick_x, S.pad_stick_y, S.pad_stick_rx, S.pad_stick_ry = 0, 0.0, 0.0, 0.0, 0.0
     end

@@ -1472,18 +1472,30 @@ R.prompt_list = function()
 end
 -- dev60: who is down, in the middle of their own player's view, with the button that gives them somebody else
 R.downs_draw = function()
-    local views = cfg.coop_stay_on_down ~= false and R.in_coop() and R.views_now()
-    if not views or (R.hud_hidden and R.hud_hidden()) then return end
-    for _, v in ipairs(views) do
-        local n = v.player
-        local name = R.down_of(n)
-        if name then
-            local px, x, y = math.max(15, v.h * 0.026), v.x + v.w * 0.5, v.y + v.h * 0.36
-            local kb = n == 1 and R.p1_kb_now()
-            local key = kb and (cfg.keys.toggle_possess ~= 0 and R.key_label("toggle_possess") or nil) or (not kb and cfg.pad_l1_l3_possess and R.combo_name(R.take_mask()) or nil)
-            R.vt(name .. " is down", x, y, px, 0.5, 0xFF6060FF)
-            R.vt("Somebody can revive them" .. (key and ("  -  " .. key .. ": play somebody else") or ""), x, y + px * 1.5, px * 0.7, 0.5, 0xFFE0E0E0)
+    if cfg.coop_stay_on_down == false or not R.in_coop() or (R.hud_hidden and R.hud_hidden()) then return end
+    local function say(n, name, x, y, px, who)
+        local kb = n == 1 and R.p1_kb_now()
+        local key = kb and (cfg.keys.toggle_possess ~= 0 and R.key_label("toggle_possess") or nil) or (not kb and cfg.pad_l1_l3_possess and R.combo_name(R.take_mask()) or nil)
+        R.vt(who .. name .. " is down", x, y, px, 0.5, 0xFF6060FF)
+        R.vt("Somebody can revive them" .. (key and ("  -  " .. key .. ": play somebody else") or ""), x, y + px * 1.5, px * 0.7, 0.5, 0xFFE0E0E0)
+    end
+    local views = R.views_now()
+    if views then
+        for _, v in ipairs(views) do
+            local name = R.down_of(v.player)
+            if name then say(v.player, name, v.x + v.w * 0.5, v.y + v.h * 0.36, math.max(15, v.h * 0.026), "") end
         end
+        return
+    end
+    -- 0.9.182-dev1 (audit of the shared screen): one picture for everybody: one under the other, with whose character it is
+    local hx, hy, hw, hh = R.hud_rect()
+    local ns = {}
+    for n in pairs(R.players()) do ns[#ns + 1] = n end
+    table.sort(ns, function(a, b) return R.person(a) < R.person(b) end)
+    local px, y = math.max(14, hh * 0.020), hy + hh * 0.22
+    for _, n in ipairs(ns) do
+        local name = R.down_of(n)
+        if name then say(n, name, hx + hw * 0.5, y, px, R.cp_label(n) .. ": "); y = y + px * 3.2 end
     end
 end
 -- v0.9.69's ring for a held button, as the game fills one: dim, filled clockwise from the top; k = 1 on a 2160 high view
