@@ -22,7 +22,7 @@
 --
 -- Needs Direct Pawn Control 0.9.177-dev39 or later. Settings: Script Generated UI > DPC Split Screen.
 
-local VERSION = "0.2.2"
+local VERSION = "0.2.3"
 local CFG_FILE = "DPC_SplitScreen.json"
 
 local cfg = {
@@ -2900,7 +2900,9 @@ local function turn_for(ch)
     local c = cams[p]
     if not (c and V.ex[p]) then return nil end
     st.turns = st.turns + 1
-    return (c.yaw - clock.p1_yaw) * (cfg.turn_flip and -1 or 1)
+    -- 0.2.3: the turn stays within half a circle, however often this player went round (a facing far past 360 spins the body for good)
+    local t = (c.yaw - clock.p1_yaw) * (cfg.turn_flip and -1 or 1)
+    return (t + math.pi) % (2 * math.pi) - math.pi
 end
 -- player 2+'s view (V.ex[p]: its camera and transform) for a character, or nil
 local function view_for(ch)

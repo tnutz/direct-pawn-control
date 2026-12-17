@@ -2,6 +2,7 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.2.3 (2026-12-16): a view's turn stays within half a circle
 - 0.2.2-dev82 (2026-12-15): the sun shines in players 2's and 4's views
 - 0.2.2-dev81 (2026-12-15): party members nobody plays vanish only in the view whose camera is against them
 - 0.2.2-dev80 (2026-12-15): player 2+'s camera takes the game camera's own collision rules, also when the split starts early

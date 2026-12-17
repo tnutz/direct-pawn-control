@@ -2,6 +2,7 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.9.183 (2026-12-16): the spinning Archer, caught and fixed (with Split Screen 0.2.3)
 - 0.9.182 (2026-12-16): a fix for freezes, targets on one screen, two possible causes of a spinning Archer
 - 0.9.182-dev2 (2026-12-16): a bug report on the released version
 - 0.9.182-dev1 (2026-12-16): a write past an object's end (freezes), shared-screen audit of 0.9.180 and 0.9.181

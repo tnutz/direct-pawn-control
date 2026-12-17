@@ -338,6 +338,11 @@ local function st_job(ch, a)
     return ST.jobs[a]
 end
 R.job_of = function(ch) return st_job(ch, ch:get_address()) end
+-- 0.9.183 (reported: a pawn Archer spins while aiming; recorded in the game): a facing given to the game stays
+-- within half a circle. A split view's heading keeps counting as its player turns round, and the game's turn step
+-- (app.TurnController.moveAngle) takes one full circle off, no more: past 540 degrees the body turns and never gets there (1058 asked for,
+-- 70 full turns recorded).
+R.wrap_rad = function(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 local function st_angle(p, ch)
     if p == 1 then
         if not S.get_cam_angle_rad_method then return nil end
@@ -348,7 +353,7 @@ local function st_angle(p, ch)
     if not (SS and SS.active and SS.main_angle and SS.fn and SS.fn.turn_for) then return nil end
     local okt, t = pcall(SS.fn.turn_for, ch)
     if not (okt and type(t) == "number") then return nil end
-    return SS.main_angle + t
+    return R.wrap_rad(SS.main_angle + t)
 end
 R.chant_strafe = function(ch, want_deg)
     local fsm = ch:call("get_ActionManager"):get_field("Fsm")
@@ -1691,7 +1696,7 @@ R.split_bow_face = function(ch)
     local okt, turn = pcall(vt.fn, ch)
     if not (okr and type(rad) == "number" and okt and type(turn) == "number") then return end
     if rad ~= rad or turn ~= turn then return end
-    call(ch, "set_TargetFrontAngleDeg(System.Single)", math.deg(rad + turn) + 0.0)
+    call(ch, "set_TargetFrontAngleDeg(System.Single)", math.deg(R.wrap_rad(rad + turn)) + 0.0)
     R.sbf.n = R.sbf.n + 1
 end
 -- 0.9.180-dev7: the aim point the way the game makes the Arisen's (decompile of JobArcherArrowShooter.calcTarget,

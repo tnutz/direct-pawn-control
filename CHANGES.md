@@ -4,6 +4,14 @@ Player-facing release notes for Direct Pawn Control (and the Camera Distance and
 
 For one line on every change in between, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
+## 0.9.183 (2026-12-16)
+
+_A fix for characters spinning round while aiming in split screen_
+
+- Split screen: an Archer or Magick Archer pawn no longer spins round while aiming. It started once that player's view had turned about one and a half times round the same way.
+- Split screen: the same fault is fixed for a pawn who chants a spell, or aims something they carry.
+- Split Screen is now version 0.2.3.
+
 ## 0.9.182 (2026-12-16)
 
 _A fix for freezes and possible crashes, targeting on one screen_
