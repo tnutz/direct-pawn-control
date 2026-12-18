@@ -79,6 +79,10 @@ function R.hud_hidden()
         end
         local gm = sdk.get_managed_singleton("app.GuiManager")
         if gm and gm:call("isPausedGUI") == true then hide = true; return end
+        -- 0.9.184-dev1 (asked for 2026-12-17): somebody stops the Arisen to talk: the cards stayed in front of it. The game fades its own HUD for
+        -- the whole talk, the walk up included (GUIBase.calcEventFade asks the same); pawns chatting is not one.
+        local tm = sdk.get_managed_singleton("app.TalkEventManager")
+        if tm and tm:call("isTalkingManualPlayer(System.Boolean)", true) == true then hide = true; return end
         local fm = sdk.get_managed_singleton("app.FacilityManager")
         if fm and (num(fm:call("get_ExecFacility")) or 0) ~= 0 then hide = true; return end
         -- 0.9.172-dev37, no co-op camera in the Rift: the Rift is the game's "Rim"

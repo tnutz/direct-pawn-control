@@ -771,11 +771,11 @@ end
 R.p1_clamp = function(inp, cam)
     if not inp or not R.p1_kb_only() then return false end
     local l, r = R.pads_pushed()
-    if not (l or r) then return false end
+    l = true -- 0.9.184-dev4: the Arisen's movement is player 1's keys on every frame, not only while a stick is past 0.2
     local ok = pcall(function()
         if l then
             local kx, ky, km = R.wasd()
-            inp:call("setAxisL(System.Single, System.Single)", kx + 0.0, ky + 0.0)
+            inp:set_field("_AxisL", Vector2f.new(kx + 0.0, ky + 0.0)) -- 0.9.184-dev4: the field (setAxisL holds pushes back, dev20)
             inp:call("set_AxisMagnitudeL(System.Single)", km + 0.0)
         end
         if r and cam and not inp:get_field("<IsMouseMovedInFrame>k__BackingField") then
@@ -1280,19 +1280,25 @@ coop.filter = function()
             if q and (q.lx or 0) ^ 2 + (q.ly or 0) ^ 2 > 0.04 then other_l = true break end
         end
     end
-    if (two or kbw) and other_l then
-        -- v0.9.170 (dev): two controllers. Player 2's stick is pushed; give the Arisen player 1's stick (plus WASD).
+    -- 0.9.184-dev4 (rule: every character moves only from its own player's devices): every frame, not only
+    -- while another stick is past 0.2. The game fills the Arisen from its active controller, which can be player 2's
+    -- (used last, or drifting): under the old line his push reached the Arisen and player 1's own stick was lost.
+    if two or kbw then
+        -- v0.9.170 (dev): two controllers: the Arisen gets his own player's stick (plus WASD when that is player 1).
         local p1 = R.tp_p1()
         local kx, ky = p1.lx or 0.0, p1.ly or 0.0
-        if R.key_held("MoveForward", 0x57) then ky = ky + 1.0 end
-        if R.key_held("MoveBackward", 0x53) then ky = ky - 1.0 end
-        if R.key_held("MoveRightward", 0x44) then kx = kx + 1.0 end
-        if R.key_held("MoveLeftward", 0x41) then kx = kx - 1.0 end
+        -- the keys are player 1's: they move the Arisen only while player 1 plays him (R.tp_p1 is the Arisen's own controller)
+        if not (R.cp and R.cp.on and R.cp.arisen_side == 2) then
+            if R.key_held("MoveForward", 0x57) then ky = ky + 1.0 end
+            if R.key_held("MoveBackward", 0x53) then ky = ky - 1.0 end
+            if R.key_held("MoveRightward", 0x44) then kx = kx + 1.0 end
+            if R.key_held("MoveLeftward", 0x41) then kx = kx - 1.0 end
+        end
         local km = math.sqrt(kx * kx + ky * ky)
         if km < (cfg.coop_pad_deadzone or 0.15) then kx, ky, km = 0.0, 0.0, 0.0 end
         if km > 1.0 then kx, ky, km = kx / km, ky / km, 1.0 end
         local ok = pcall(function()
-            inp:call("setAxisL(System.Single, System.Single)", kx + 0.0, ky + 0.0)
+            inp:set_field("_AxisL", Vector2f.new(kx + 0.0, ky + 0.0)) -- 0.9.184-dev4: the field (setAxisL holds pushes back, dev20)
             inp:call("set_AxisMagnitudeL(System.Single)", km + 0.0)
         end)
         if ok then R.tp.stick_fixes = (R.tp.stick_fixes or 0) + 1 end
@@ -1306,7 +1312,7 @@ coop.filter = function()
         local km = math.sqrt(kx * kx + ky * ky)
         if km > 0 then kx, ky, km = kx / km, ky / km, 1.0 end
         local ok = pcall(function()
-            inp:call("setAxisL(System.Single, System.Single)", kx + 0.0, ky + 0.0)
+            inp:set_field("_AxisL", Vector2f.new(kx + 0.0, ky + 0.0)) -- 0.9.184-dev4: the field (setAxisL holds pushes back, dev20)
             inp:call("set_AxisMagnitudeL(System.Single)", km + 0.0)
         end)
         if ok then coop.stick_fixes = (coop.stick_fixes or 0) + 1
@@ -1762,6 +1768,9 @@ R.cr_tick = function()
     if now < (c.next or 0) then return end
     c.next = now + 0.25
     if R.world ~= true then c.ok_since = nil; return end
+    -- 0.9.184-dev2 (a player's log: co-op came back 7 s after a Ferrystone landed): no try while the party travels. Two tries fell
+    -- in the trip (possessing is refused during a Ferrystone teleport), each costing 5 s and one of the five tries.
+    if R.ferry_on and R.ferry_on() then c.ok_since = nil; return end
     local ar = nil
     pcall(function() ar = sdk.get_managed_singleton("app.CharacterManager"):call("get_ManualPlayer") end)
     local entry = nil

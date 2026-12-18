@@ -4,6 +4,18 @@ Player-facing release notes for Direct Pawn Control (and the Camera Distance and
 
 For one line on every change in between, see [DirectPawnControl/CHANGELOG.md](DirectPawnControl/CHANGELOG.md).
 
+## 0.9.184 (2026-12-17)
+
+_Ladders for played pawns, a fixed shared minimap and quieter talks in co-op_
+
+- A played pawn can now climb ladders, the same as the Arisen.
+- Co-op: the keybind cards hide while someone stops the Arisen to talk, and come back when the talk ends.
+- Co-op comes back about 2 seconds after a Ferrystone lands, instead of about 7.
+- Co-op: the Arisen's movement now comes only from the keyboard or controller of the player who plays the Arisen, on every frame. A drifting second controller can no longer nudge the Arisen.
+- Split screen: spoken lines of pawns and people are shown once across the whole screen at the bottom centre, as in solo, not squeezed into player 1's view.
+- Split screen: the shared minimap keeps its land and roads when the game's option to turn the map with the camera is on. Before, only the icons were left.
+- Split Screen is now version 0.2.4.
+
 ## 0.9.183 (2026-12-16)
 
 _A fix for characters spinning round while aiming in split screen_

@@ -1642,3 +1642,45 @@ do
     end
     if td then log_msg("Ferrystone guard: " .. R.ferry.hooks .. " flow steps hooked") end
 end
+
+-- 0.9.184-dev3 (a report: a played pawn could not use ladders). HumanInterruptActionRequester.trySetLadderAction lets a
+-- character whose IsPlayer is false onto a ladder only while its NavigationController._LadderState is MoveStart (1): the
+-- AI's pathfinding planned the climb. A played pawn never plans one. Seen live in Vernworth: she detected the ladder,
+-- faced it, the game tried 85 times, 0 climbs. For a character a person plays, IsPlayer reads true during that one call
+-- (the requester is a class object: a plain bool field), so the game takes the Arisen's path: EachTempStatus bit 52 (set
+-- while the stick pushes) and the facing check. Seen live: up and down, as the Arisen. Put back in the post-hook.
+R.ladder = { n = 0, flips = 0, hooked = false }
+R.ladder_played = function(ch)
+    if not ch then return false end
+    local a = ch:get_address()
+    for _, p in pairs(R.players()) do
+        if p and p:get_address() == a then return true end
+    end
+    return false
+end
+do
+    local td = sdk.find_type_definition("app.HumanInterruptActionRequester")
+    local m = td and td:get_method("trySetLadderAction")
+    if m then
+        pcall(sdk.hook, m, function(args)
+            local st = thread.get_hook_storage()
+            st.ladder_rq = nil
+            if cfg.pawn_ladders == false or not state.active then return end -- no pawn played: the game as it is
+            local ok, err = pcall(function()
+                local rq = sdk.to_managed_object(args[2])
+                if not rq or rq:get_field("IsPlayer") ~= false then return end
+                if not R.ladder_played(rq:get_field("Chara")) then return end
+                rq:set_field("IsPlayer", true)
+                st.ladder_rq = rq
+                R.ladder.flips = R.ladder.flips + 1
+            end)
+            if not ok then R.ladder.err = tostring(err) end
+        end, function(retval)
+            local st = thread.get_hook_storage()
+            local rq = st.ladder_rq
+            if rq then st.ladder_rq = nil; pcall(rq.set_field, rq, "IsPlayer", false) end
+            return retval
+        end)
+        R.ladder.hooked = true
+    end
+end

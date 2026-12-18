@@ -22,7 +22,7 @@
 --
 -- Needs Direct Pawn Control 0.9.177-dev39 or later. Settings: Script Generated UI > DPC Split Screen.
 
-local VERSION = "0.2.3"
+local VERSION = "0.2.4"
 local CFG_FILE = "DPC_SplitScreen.json"
 
 local cfg = {
@@ -43,6 +43,7 @@ local cfg = {
     light_grid = true, -- 0.2.2-dev37: the game's bounced-light grid is built again when the split comes up
     map_views = true, -- 0.2.2-dev33: that minimap drawn by every view it lies in
     map_roads = true, -- 0.2.2-dev41: the roads on that minimap
+    subs_shared = true, -- 0.2.4-dev1: the lines pawns and people speak, once across all views
     map_shared = true, -- 0.2.2-dev31: the minimap on the line between the views (middle of a grid), every player's arrow in their colour
     hud_narrow = true, -- 0.2.2-dev55: ... and in a view narrower than 16:9 (three or four across)
     hud_size = 0.75, -- 0.2.2-dev15: HUD pieces' size in that fit, each kept at its own screen edge (75 % looked best)
@@ -2226,6 +2227,7 @@ S.map.roads_off = function()
         pcall(function() if sdk.is_managed_object(t.o) then
             t.o:call("set_Visible", t.vis); t.o:call("set_AssetType", t.at); t.o:call("set_AlphaChannelType", t.ac)
             t.o:call("set_ControlPoint", t.cp); t.o:call("set_UVType", t.uv)
+            local r = t.o:call("get_Rotation"); r.z = t.rz; t.o:call("set_Rotation", r)
             local z, p = t.o:call("get_Size"), t.o:call("get_Position")
             z.w, z.h, p.x, p.y = t.w, t.h, t.x, t.y
             t.o:call("set_Size", z); t.o:call("set_Position", p)
@@ -2248,7 +2250,7 @@ S.map.roads = function(e)
             if o then
                 local z, p = o:call("get_Size"), o:call("get_Position")
                 R.t[#R.t + 1] = { o = o:add_ref(), vis = o:call("get_Visible"), at = o:call("get_AssetType"), ac = o:call("get_AlphaChannelType"),
-                    cp = o:call("get_ControlPoint"), uv = o:call("get_UVType"), w = z.w, h = z.h, x = p.x, y = p.y }
+                    cp = o:call("get_ControlPoint"), uv = o:call("get_UVType"), w = z.w, h = z.h, x = p.x, y = p.y, rz = o:call("get_Rotation").z }
                 o:call("set_Visible", false)
             end
         end
@@ -2260,6 +2262,11 @@ S.map.roads = function(e)
         M.road = R
     end
     local sp, sc = R.split:call("get_Position"), R.split:call("get_Scale")
+    -- 0.2.4-dev2 (a report: turning the camera turned the minimap, which then showed only the icons, no land or roads): with the game's option to turn the
+    -- map with the camera, PNL_Split is turned (read live: -65.4 degrees). A tile's corner is PNL_Split's place plus its turn of the
+    -- scaled place, and the piece is turned the same (about its corner, ControlPoint 0). Unturned, every tile landed outside the rim.
+    local rz = R.split:call("get_Rotation").z
+    local ca, sa = math.cos(math.rad(rz)), math.sin(math.rad(rz))
     local lim, k = M.center * 1.15, 0
     local shown = R.split:call("get_Visible")
     local tl = shown and e.ui:get_field("MapLoader"):get_field("TexList") -- a List: not for elems()
@@ -2268,8 +2275,12 @@ S.map.roads = function(e)
         local m = ti and ti:call("get_Mat")
         if m and k < #R.t and ti:call("get_Visible") then
             local q, z = m:call("get_Position"), m:call("get_Size")
-            local x, y, w, h = sp.x + sc.x * q.x, sp.y + sc.y * q.y, sc.x * z.w, sc.y * z.h
-            local tex = x < lim and x + w > -lim and y < lim and y + h > -lim and m:call("get_VariableTexture0")
+            local lx, ly, w, h = sc.x * q.x, sc.y * q.y, sc.x * z.w, sc.y * z.h
+            local x, y = sp.x + lx * ca - ly * sa, sp.y + lx * sa + ly * ca
+            -- the map's middle (0, 0) in the tile's own frame, then the nearest point of the tile to it: within the rim
+            local u, v = -x * ca - y * sa, x * sa - y * ca
+            local du, dv = u - math.max(0.0, math.min(w, u)), v - math.max(0.0, math.min(h, v))
+            local tex = du * du + dv * dv < lim * lim and m:call("get_VariableTexture0")
             -- a tile with an explored-land mask of its own (caves) is left out: its hidden part would be given away
             if tex and not m:call("get_VariableTexture1") then
                 k = k + 1
@@ -2282,9 +2293,9 @@ S.map.roads = function(e)
                     o:call("set_UVU", 0.0); o:call("set_UVV", 0.0); o:call("set_UVW", 1.0); o:call("set_UVH", 1.0)
                     local c = o:call("get_Color"); c:set_field("rgba", 0xE6FFFFFF); o:call("set_Color", c)
                 end
-                local s, p = o:call("get_Size"), o:call("get_Position")
-                s.w, s.h, p.x, p.y = w, h, x, y
-                o:call("set_Size", s); o:call("set_Position", p); o:call("set_Visible", true)
+                local s, p, r = o:call("get_Size"), o:call("get_Position"), o:call("get_Rotation")
+                s.w, s.h, p.x, p.y, r.z = w, h, x, y, rz
+                o:call("set_Size", s); o:call("set_Position", p); o:call("set_Rotation", r); o:call("set_Visible", true)
             end
         end
     end
@@ -2376,6 +2387,59 @@ S.map.fit = function(now, cells, name, W, H)
             M.tint[a] = nil
         end
     end
+end
+-- 0.2.4-dev1 (asked for 2026-12-17: the pawns' lines in the middle of the screen, not only in the Arisen's view): the layer of spoken lines
+-- (app.ui021101: face, name and text) leaves player 1's part the way the minimap does: not through the GUI buffer, and on the other views'
+-- output bits, so it lies once over the whole screen, laid out as the game does it in solo (bottom, centred). Runs before player 1's fits, which
+-- leave a layer without bit 1 alone. Where the shared minimap sits on the bottom edge the lines go above it. Switch subs_shared.
+S.subs = { n = 0, next = 0 }
+S.subs.restore = function()
+    local e = S.subs.e
+    S.subs.e, S.subs.next = nil, 0
+    if e then pcall(function()
+        if not sdk.is_managed_object(e.ui) then return end
+        if e.buf then e.view:call("set_GUIBuffer", true) end
+        gui_move(e.view, e.px, e.py, e.pz)
+        e.gui:call("set_RenderOutputID", e.id)
+    end) end
+end
+S.subs.lift = function(name, W, H) -- how far up, in the layout's units (1080 = the screen's height, or 1920 = its width if narrower)
+    if cfg.map_shared == false or cfg.map_views == false or not (name == "side" or name == "row3" or name == "row4") then return 0.0 end
+    local m = S.map.e -- seen live: the game hides the minimap at times (DrawSelf false); then the lines stay where the game has them
+    local okd, drawn = pcall(function() return sdk.is_managed_object(m.ui) and m.ui:call("get_GameObject"):call("get_DrawSelf") end)
+    if not (okd and drawn) then return 0.0 end
+    local k = math.max(0.5, math.min(1.0, cfg.hud_size or 0.75))
+    local top, foot = 1.0 - 384 * k / 1080, 0.935 -- the map's rim with its N; the foot of a line of two rows (pictures, solo)
+    return math.max(0.0, foot - top) * 1080.0 * math.max(1.0, (16.0 / 9.0) / (W / H))
+end
+S.subs.fit = function(now, name, W, H)
+    local M = S.subs
+    if cfg.subs_shared == false or not cfg.fit_hud or S.menu_open then if M.e then M.restore() end return end
+    local e = M.e
+    if e and not sdk.is_managed_object(e.ui) then M.e, e = nil, nil end
+    if not e then
+        if now < M.next then return end
+        M.next = now + 1.0
+        local scene = sdk.call_native_func(sdk.get_native_singleton("via.SceneManager"), sdk.find_type_definition("via.SceneManager"), "get_CurrentScene()")
+        local arr = scene and scene:call("findComponents(System.Type)", sdk.typeof("app.ui021101"))
+        local u = arr and elems(arr)[1]
+        local g = u and u:call("get_GameObject"):call("getComponent(System.Type)", sdk.typeof("via.gui.GUI"))
+        local v = g and g:call("get_View")
+        if not v then return end
+        local a = v:get_address()
+        if STRETCH.done[a] or GUIFIT.orig[a] then gui_restore() end -- player 1's fit had it first: all of it back, and done again without this one
+        local p = v:call("get_Position")
+        e = { ui = u:add_ref(), gui = g:add_ref(), view = v:add_ref(), id = 1, buf = v:call("get_GUIBuffer") == true, px = p.x, py = p.y, pz = p.z }
+        M.e, M.n = e, M.n + 1
+    end
+    local ex = 0
+    for _, v in pairs(V.ex) do ex = ex | (tonumber(v.out_id) or 0) end
+    ex = ex & ~1
+    if ex == 0 then M.restore(); return end
+    if e.gui:call("get_RenderOutputID") ~= ex then e.gui:call("set_RenderOutputID", ex) end
+    if e.view:call("get_GUIBuffer") then e.view:call("set_GUIBuffer", false) end
+    local y = e.py - M.lift(name, W, H)
+    if math.abs(e.view:call("get_Position").y - y) > 0.05 then gui_move(e.view, e.px, y, e.pz) end
 end
 -- 0.2.2-dev35 (reported: the line between the views ran across the minimap): the part of a
 -- line between the views that the shown minimap covers, as from, to in pixels (its rim, and the N and icons that sit on it).
@@ -2857,7 +2921,7 @@ local function stop(why)
     S.relay = nil
     pcall(LIGHT.restore)
     S.bowrings.restore()
-    pcall(gui_restore); pcall(world_restore); pcall(RING.restore); pcall(S.map.restore)
+    pcall(gui_restore); pcall(world_restore); pcall(RING.restore); pcall(S.map.restore); pcall(S.subs.restore)
     pcall(fade_restore)
     local was = S.active or next(V.ex) ~= nil
     S.active = false
@@ -2877,7 +2941,7 @@ local function suspend(why)
     pcall(LIGHT.restore)
     pcall(fade_restore)
     S.bowrings.restore()
-    pcall(gui_restore); pcall(world_restore); pcall(RING.restore); pcall(S.map.restore)
+    pcall(gui_restore); pcall(world_restore); pcall(RING.restore); pcall(S.map.restore); pcall(S.subs.restore)
     if S.active then
         S.active = false
         for _, v in pairs(V.ex) do show_view(v, false) end
@@ -4561,6 +4625,7 @@ local function tick()
         local okf, ef = pcall(S.bowrings.fit, cells, W, H)
         if not okf then S.bowrings.err = S.bowrings.err + 1; S.bowrings.last_err = tostring(ef); S.bowrings.restore() end
     end
+    do local okf, ef = pcall(S.subs.fit, now, kind, W, H); if not okf then S.subs.err = tostring(ef) end end
     do local okf, ef = pcall(gui_fit, a1 / full, now, full); if not okf then GUIFIT.err = tostring(ef) end end
     do local okf, ef = pcall(world_fit, a1, full, now); if not okf then WF.err = tostring(ef) end end
     do local okf, ef = pcall(S.map.fit, now, cells, kind, W, H); if not okf then S.map.err = tostring(ef) end end
@@ -4865,6 +4930,7 @@ re.on_draw_ui(function()
             local c2, v2 = imgui.slider_float("   HUD size##hudsize", cfg.hud_size or 0.75, 0.5, 1.0, "%.2f")
             if c2 then cfg.hud_size = v2; ch = true end
         end
+        c, cfg.subs_shared = imgui.checkbox("   Spoken lines of pawns and people across all views, not only player 1's", cfg.subs_shared ~= false); if c then ch = true; pcall(S.subs.restore); pcall(gui_restore) end
         c, cfg.map_shared = imgui.checkbox("   Minimap between the views, for every player (middle of a grid)", cfg.map_shared ~= false); if c then ch = true; pcall(S.map.restore); pcall(gui_restore) end
         if cfg.map_shared then c, cfg.map_views = imgui.checkbox("      ... drawn across the line (untick if you see only half of it: it then sits in player 1's corner)", cfg.map_views ~= false); ch = ch or c end
         c, cfg.map_big = imgui.checkbox("   Players and pawns on the big map", cfg.map_big ~= false); ch = ch or c

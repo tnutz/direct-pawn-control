@@ -295,6 +295,7 @@ local cfg = {
     pawn_stale_dash_fix = true,       -- 0.9.178-dev2: clear a played pawn's IsDash left on while the stick is at rest (stamina keeps draining)
     dev_trace_frames = 0,             -- 0.9.176-dev1 (dev): trace every stage of the first N frames after a take-over
     pawn_interact = true,             -- v0.9.26: the possessed pawn gathers / loots himself (own prompt + Interact button)
+    pawn_ladders = true,              -- 0.9.184-dev3: a played character climbs ladders as the Arisen does (the game lets an AI pawn on only when its pathfinding planned it)
     pawn_loot_to_arisen = false,      -- 0.9.174: what the played pawn loots / gathers goes into the Arisen's bag (as in vanilla); other mods can set it (DPC_API.override)
     pawn_interact_range = 2.2,        -- m
     cycle_switches_now = false,       -- v0.9.90: F7 while possessing switches pawn at once (the old behaviour) instead of selecting

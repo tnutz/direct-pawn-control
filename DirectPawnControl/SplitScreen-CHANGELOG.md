@@ -2,6 +2,7 @@
 
 One line per change, newest first. What each release means for players is in the release notes ([CHANGES.md](../CHANGES.md)).
 
+- 0.2.4-dev2 (2026-12-18): the shared minimap keeps its land and roads when the map turns with the camera
 - 0.2.3 (2026-12-16): a view's turn stays within half a circle
 - 0.2.2-dev82 (2026-12-15): the sun shines in players 2's and 4's views
 - 0.2.2-dev81 (2026-12-15): party members nobody plays vanish only in the view whose camera is against them
@@ -69,6 +70,7 @@ One line per change, newest first. What each release means for players is in the
 - 0.2.2-dev20 and 0.2.2 (2026-12-12): sound follows the player in action when far apart; any array in the scans
 - 0.2.2-dev19 (2026-12-11): detail from the nearest view
 - 0.2.2-dev18 (2026-12-11): players 2-4's views stop at the ground and walls
+- 0.2.4-dev1 (2026-12-17)
 - 0.2.2-dev17 (2026-12-11): players 2-4 get the game's spell and bow-skill aim framing, as solo
 - 0.2.2-dev16 (2026-12-11): player 1's game spell ring stays in his half
 - 0.2.2-dev15 (2026-12-11): the game's HUD at its true shape in player 1's half, 75 %, pieces at their edges
